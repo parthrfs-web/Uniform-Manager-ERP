@@ -316,6 +316,10 @@ function normalizeIdentityPart(value) {
   return normalizeString(value).toUpperCase().replace(/\s+/g, " ");
 }
 
+function normalizeIdentityField(value) {
+  return normalizeString(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+
 function isPlaceholderEmployeeCode(value) {
   const code = normalizeIdentityPart(value);
   return !code || ["NEW", "LEFT", "LIFT", "BLANK"].includes(code);
@@ -376,7 +380,6 @@ function parseSheet(sheet, sheetName) {
   const uniqueExpectedEmployees = new Set();
   
   let currentSectionPeriod = sheetPeriod;
-  const duplicateRowSet = new Set();
 
   for (let rowIdx = header.rowIdx + 1; rowIdx < rows.length; rowIdx += 1) {
     const row = rows[rowIdx];
@@ -444,14 +447,6 @@ function parseSheet(sheet, sheetName) {
           rowQuantitySum += quantity;
       }
     });
-
-    const rowHash = crypto.createHash('sha256').update(`${internalId}|${issuePeriod.issue_period_label}|${primaryUnit}|${godown}|${JSON.stringify(itemEntries)}`).digest('hex');
-    if (duplicateRowSet.has(rowHash)) {
-        warnings.push(`Duplicate row skipped for employee ${rawCodeText} at row ${rowIdx + 1}`);
-        skipped++;
-        continue;
-    }
-    duplicateRowSet.add(rowHash);
 
     expectedTotalQuantity += rowQuantitySum;
     expectedTotalIssues += itemEntries.length;
@@ -596,9 +591,12 @@ function buildParsedImport(filePath, candidate) {
   return { summary, employees, reviews: [], uniformIssues, worksheetRows: safeParsedRows, headerReport: candidate.columns || {} };
 }
 
-function parseCandidate(filePath, selectedSheetName = null) {
+function parseCandidate(filePath, selectedSheetName = null, onProgress = null) {
+  onProgress?.({ stageIndex: 1, stageCount: 4, stage: "Opening workbook", status: "Opening the selected workbook file..." });
   const workbook = readWorkbook(filePath);
+  onProgress?.({ stageIndex: 2, stageCount: 4, stage: "Detecting worksheets and headers", status: "Workbook opened. Detecting worksheet structure and item columns..." });
   const candidates = analyzeWorkbook(workbook);
+  onProgress?.({ stageIndex: 3, stageCount: 4, stage: "Selecting worksheet data", status: "Worksheet analysis complete. Preparing the selected sheet..." });
   
   const detected = selectedSheetName
     ? candidates.find((candidate) => candidate.sheetName === selectedSheetName)
@@ -608,13 +606,17 @@ function parseCandidate(filePath, selectedSheetName = null) {
     throw new Error(selectedSheetName ? `The selected sheet "${selectedSheetName}" does not look like a distribution sheet.` : "No distribution sheet was found with employee rows.");
   }
 
+  onProgress?.({ stageIndex: 4, stageCount: 4, stage: "Parsing selected worksheet", status: `Extracting employee and item quantities from ${detected.sheetName}...` });
   const parsed = buildParsedImport(filePath, detected);
   return parsed;
 }
 
-function inspectWorkbook(filePath) {
+function inspectWorkbook(filePath, onProgress = null) {
+  onProgress?.({ stageIndex: 1, stageCount: 3, stage: "Opening workbook", status: "Opening the selected workbook file..." });
   const workbook = readWorkbook(filePath);
+  onProgress?.({ stageIndex: 2, stageCount: 3, stage: "Reading worksheet structure", status: "Workbook opened. Reading worksheet names and contents..." });
   const candidates = analyzeWorkbook(workbook);
+  onProgress?.({ stageIndex: 3, stageCount: 3, stage: "Detecting sheets and headers", status: "Worksheet analysis complete. Preparing sheet choices..." });
   
   return {
     fileName: path.basename(filePath) || "",
@@ -633,7 +635,7 @@ function inspectWorkbook(filePath) {
   };
 }
 
-function buildValidatedImport(parsed, allEmployees = []) {
+function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], identityEvidence = {}) {
   const validEmployees = [];
   const validIssues = [];
   const validationErrors = [];
@@ -648,7 +650,21 @@ function buildValidatedImport(parsed, allEmployees = []) {
   let employeesWithZeroItems = 0;
 
   const worksheetRows = Array.isArray(parsed.worksheetRows) ? parsed.worksheetRows : [];
+  // The parser's expected employee total is a count of source identities. Keep
+  // that count before canonicalization links aliases or resolved identities to
+  // an existing employee, which can legitimately reduce the output map size.
+  const sourceEmployeeIdentityCount = new Set(worksheetRows.map((row) =>
+    buildEmployeeIdentity(row.employee_code, row.employee_name, row.father_name))).size;
   const uniqueEmployeeMap = new Map();
+  const identityReviewMap = new Map();
+  const employeesByCode = new Map((Array.isArray(allEmployees) ? allEmployees : [])
+    .filter((employee) => employee.employee_code)
+    .map((employee) => [normalizeIdentityPart(employee.employee_code), employee]));
+  const aliasesByCode = new Map((Array.isArray(codeAliases) ? codeAliases : [])
+    .filter((alias) => alias.alias_code && alias.employee_code)
+    .map((alias) => [normalizeIdentityPart(alias.alias_code), alias.employee_code]));
+  const distributionNames = Array.isArray(identityEvidence?.distributionNames) ? identityEvidence.distributionNames : [];
+  const resolvedIdentityMatches = Array.isArray(identityEvidence?.resolvedMatches) ? identityEvidence.resolvedMatches : [];
   const usedEmployeeCodes = new Set(
     (Array.isArray(allEmployees) ? allEmployees : [])
       .map((employee) => normalizeIdentityPart(employee.employee_code))
@@ -671,6 +687,12 @@ function buildValidatedImport(parsed, allEmployees = []) {
     let rawCode = String(row.employee_code || "").trim();
     const upperCode = normalizeIdentityPart(rawCode);
     const isPlaceholder = isPlaceholderEmployeeCode(rawCode);
+    let linkedExisting = null;
+    let identityCandidates = [];
+    let hasAlternateIdentityCandidate = false;
+    let identityCodeConflict = false;
+    let codeConflictFields = [];
+    let conflictingHistoryNames = [];
     
     if (isPlaceholder) {
         const placeholder = upperCode || "BLANK";
@@ -686,7 +708,86 @@ function buildValidatedImport(parsed, allEmployees = []) {
         }
         row.imported_employee_code = placeholder;
     } else {
-        row.employee_code = rawCode;
+        const normalizedCode = normalizeIdentityPart(rawCode);
+        const aliasCode = aliasesByCode.get(normalizedCode);
+        const exactEmployee = employeesByCode.get(normalizedCode);
+        const incomingName = normalizeIdentityField(row.employee_name);
+        const incomingFather = normalizeIdentityField(row.father_name);
+        const incomingMobile = normalizeIdentityField(row.mobile_number);
+        const resolvedIdentity = resolvedIdentityMatches.find((match) => normalizeIdentityPart(match.source_code) === normalizedCode
+          && normalizeIdentityField(match.employee_name) === incomingName
+          && (!incomingFather || normalizeIdentityField(match.father_name) === incomingFather)
+          && (!incomingMobile || normalizeIdentityField(match.mobile_number) === incomingMobile));
+        if (incomingName && (incomingFather || incomingMobile)) {
+          identityCandidates = (Array.isArray(allEmployees) ? allEmployees : []).filter((employee) => {
+            if (!employee.employee_code || normalizeIdentityPart(employee.employee_code) === normalizedCode) return false;
+            if (normalizeIdentityField(employee.employee_name) !== incomingName) return false;
+            const fatherMatches = incomingFather && normalizeIdentityField(employee.father_name) === incomingFather;
+            const mobileMatches = incomingMobile && normalizeIdentityField(employee.mobile_number) === incomingMobile;
+            return Boolean(fatherMatches || mobileMatches);
+          });
+        }
+        const provenanceEmployee = !aliasCode
+          ? (Array.isArray(allEmployees) ? allEmployees : []).find((employee) => {
+              if (normalizeIdentityPart(employee.imported_employee_code) !== normalizedCode) return false;
+              if (normalizeIdentityField(employee.employee_name) !== incomingName) return false;
+              return Boolean((incomingFather && normalizeIdentityField(employee.father_name) === incomingFather)
+                || (incomingMobile && normalizeIdentityField(employee.mobile_number) === incomingMobile));
+            })
+          : null;
+        const exactIdentityMatch = Boolean(exactEmployee
+          && normalizeIdentityField(exactEmployee.employee_name) === incomingName
+          && ((incomingFather && normalizeIdentityField(exactEmployee.father_name) === incomingFather)
+            || (incomingMobile && normalizeIdentityField(exactEmployee.mobile_number) === incomingMobile)));
+        codeConflictFields = exactEmployee ? [
+          ['employee name', exactEmployee.employee_name, row.employee_name],
+          ['father name', exactEmployee.father_name, row.father_name],
+          ['mobile number', exactEmployee.mobile_number, row.mobile_number],
+        ].filter(([, existingValue, incomingValue]) => normalizeIdentityField(existingValue)
+          && normalizeIdentityField(incomingValue)
+          && normalizeIdentityField(existingValue) !== normalizeIdentityField(incomingValue)) : [];
+        conflictingHistoryNames = distributionNames.filter((entry) => normalizeIdentityPart(entry.employee_code) === normalizedCode
+          && normalizeIdentityField(entry.employee_name) && normalizeIdentityField(entry.employee_name) !== incomingName)
+          .map((entry) => String(entry.employee_name || '').trim());
+        if (resolvedIdentity && employeesByCode.has(normalizeIdentityPart(resolvedIdentity.employee_code))) {
+          linkedExisting = employeesByCode.get(normalizeIdentityPart(resolvedIdentity.employee_code));
+          row.employee_code = linkedExisting.employee_code;
+          row.employee_name = linkedExisting.employee_name || row.employee_name;
+          row.father_name = row.father_name || linkedExisting.father_name || '';
+          row.mobile_number = row.mobile_number || linkedExisting.mobile_number || '';
+          identityCandidates = [];
+        } else if (aliasCode) {
+          row.employee_code = aliasCode;
+          linkedExisting = employeesByCode.get(normalizeIdentityPart(aliasCode)) || null;
+          identityCandidates = [];
+        } else if (exactEmployee && (codeConflictFields.length || conflictingHistoryNames.length)) {
+          row.employee_code = exactEmployee.employee_code;
+          identityCodeConflict = true;
+          if (conflictingHistoryNames.length && !codeConflictFields.some(([label]) => label === 'employee name')) codeConflictFields.push(['employee name', conflictingHistoryNames.join(', '), row.employee_name]);
+          hasAlternateIdentityCandidate = identityCandidates.some((employee) => Number(employee.id) !== Number(exactEmployee.id));
+          identityCandidates = [exactEmployee, ...identityCandidates.filter((employee) => Number(employee.id) !== Number(exactEmployee.id))];
+        } else if (provenanceEmployee && !exactIdentityMatch) {
+          row.employee_code = provenanceEmployee.employee_code;
+          linkedExisting = provenanceEmployee;
+          identityCandidates = [];
+        } else if (exactEmployee && (exactIdentityMatch || !identityCandidates.length)) {
+          row.employee_code = exactEmployee.employee_code;
+          linkedExisting = exactEmployee;
+          // The employee row is authoritative for identity fields. Keep the
+          // imported distribution and the employee master from diverging on
+          // harmless casing/spacing or missing identifying values.
+          row.employee_name = exactEmployee.employee_name || row.employee_name;
+          row.father_name = row.father_name || exactEmployee.father_name || '';
+          row.mobile_number = row.mobile_number || exactEmployee.mobile_number || '';
+        } else if (provenanceEmployee) {
+          row.employee_code = provenanceEmployee.employee_code;
+          linkedExisting = provenanceEmployee;
+          identityCandidates = [];
+        } else if (exactEmployee) {
+          row.employee_code = rawCode;
+        } else {
+          row.employee_code = rawCode;
+        }
         row.imported_employee_code = "";
         usedEmployeeCodes.add(normalizeIdentityPart(rawCode));
     }
@@ -701,10 +802,12 @@ function buildValidatedImport(parsed, allEmployees = []) {
 
     const internalId = buildEmployeeIdentity(row.employee_code, row.employee_name, row.father_name);
     
-    if (!uniqueEmployeeMap.has(internalId)) {
+    const shouldStageIdentity = !isPlaceholder && !linkedExisting && identityCandidates.length > 0;
+
+    if (!shouldStageIdentity && !uniqueEmployeeMap.has(internalId)) {
         uniqueEmployeeMap.set(internalId, {
           employee_code: row.employee_code || "",
-          imported_employee_code: row.imported_employee_code || "",
+            imported_employee_code: row.imported_employee_code || linkedExisting?.imported_employee_code || "",
           employee_name: row.employee_name || "",
           father_name: row.father_name || "",
           unit: row.unit || "",
@@ -744,7 +847,48 @@ function buildValidatedImport(parsed, allEmployees = []) {
       duplicateWorksheetRows += 1;
     }
 
-    if (rowHasItems) {
+    if (shouldStageIdentity) {
+        const candidateIds = identityCandidates.map((employee) => Number(employee.id)).filter(Number.isFinite).sort((a, b) => a - b);
+        const reviewKey = `${normalizeIdentityPart(row.employee_code)}|${normalizeIdentityField(row.employee_name)}|${normalizeIdentityField(row.father_name)}|${normalizeIdentityField(row.mobile_number)}|${normalizeIdentityField(row.designation)}|${candidateIds.join(',')}`;
+        let identityCase = identityReviewMap.get(reviewKey);
+        if (!identityCase) {
+          const normalizedIncomingFather = normalizeIdentityField(row.father_name);
+          const fatherMatches = Boolean(normalizedIncomingFather && identityCandidates.some((employee) => normalizeIdentityField(employee.father_name) === normalizedIncomingFather));
+          const conflictingIdentityFields = [...new Set(codeConflictFields.map(([label]) => label))];
+          identityCase = {
+            review_key: reviewKey,
+            incoming_employee: {
+              employee_code: row.employee_code,
+              employee_name: row.employee_name || '',
+              father_name: row.father_name || '',
+              unit: row.unit || '',
+              godown: row.godown || '',
+              mobile_number: row.mobile_number || '',
+              designation: row.designation || '',
+              imported_employee_code: '',
+              code_conflict: identityCodeConflict,
+              identity_conflict_fields: conflictingIdentityFields,
+              conflicting_history_names: conflictingHistoryNames,
+              alternate_identity_candidate: hasAlternateIdentityCandidate,
+            },
+            candidate_employee_ids: candidateIds,
+            reason: identityCodeConflict
+              ? `Employee code ${row.employee_code} is already assigned to ${identityCandidates[0].employee_name}; incoming ${conflictingIdentityFields.join(', ')} conflict${conflictingHistoryNames.length ? ` with distribution history names ${[...new Set(conflictingHistoryNames)].join(', ')}` : ''}. Confirm the identity before processing these distributions.`
+              : `Same normalized employee name and ${fatherMatches ? 'father name' : 'mobile number'}; unit is supporting context only.`,
+            import_source: {
+              file_name: parsed.summary?.fileName || '',
+              file_path: parsed.summary?.filePath || '',
+              sheet_name: parsed.summary?.selectedSheet || '',
+            },
+            incoming_issues: [],
+            incoming_rows: [],
+          };
+          identityReviewMap.set(reviewKey, identityCase);
+        }
+        identityCase.incoming_rows.push({ source_row: row.source_row || null, issue_period_label: row.issue_period_label || '', unit: row.unit || '', godown: row.godown || '' });
+        identityCase.incoming_issues.push(...rowIssues);
+        generatedIssues += rowIssues.length;
+    } else if (rowHasItems) {
         uniqueEmployeeMap.get(internalId).hasItems = true;
         if (!row.unit) {
           reviews.push({ employee_code: row.employee_code || "", employee_name: row.employee_name || "", unit: "", reason: "Unit Missing" });
@@ -758,12 +902,12 @@ function buildValidatedImport(parsed, allEmployees = []) {
 
   const expected = parsed.summary.expectedMetrics;
   if (expected) {
-      if (expected.expectedTotalEmployees !== uniqueEmployeeMap.size ||
+      if (expected.expectedTotalEmployees !== sourceEmployeeIdentityCount ||
           expected.expectedTotalIssues !== generatedIssues ||
           expected.expectedTotalQuantity !== generatedQuantity) {
           validationErrors.push({
               row: "SYSTEM", employee_code: "ALL", employee_name: "ALL",
-              reason: `CRITICAL AUDIT FAILURE: Expected ${expected.expectedTotalEmployees} employees, ${expected.expectedTotalIssues} issues (${expected.expectedTotalQuantity} qty). Generated ${uniqueEmployeeMap.size} employees, ${generatedIssues} issues (${generatedQuantity} qty).`
+              reason: `CRITICAL AUDIT FAILURE: Expected ${expected.expectedTotalEmployees} source identities, ${expected.expectedTotalIssues} issues (${expected.expectedTotalQuantity} qty). Processed ${sourceEmployeeIdentityCount} source identities, generated ${generatedIssues} issues (${generatedQuantity} qty).`
           });
       }
   }
@@ -778,6 +922,7 @@ function buildValidatedImport(parsed, allEmployees = []) {
   return {
     validEmployees: finalEmployees,
     validIssues,
+    employeeIdentityReviews: Array.from(identityReviewMap.values()),
     validationErrors,
     reviews,
     stats: {
@@ -789,26 +934,46 @@ function buildValidatedImport(parsed, allEmployees = []) {
       generatedQuantity,
       expectedTotalEmployees: expected?.expectedTotalEmployees || 0,
       employeesWithItems,
-      employeesWithZeroItems
+      employeesWithZeroItems,
+      employeeIdentityReviewCount: identityReviewMap.size,
     },
   };
 }
 
-function importWorkbook(filePath, db) {
+function importWorkbook(filePath, db, options = {}) {
   const start = Date.now();
-  const allEmployees = db.getState().employees || [];
+  const currentState = db.getState();
+  const allEmployees = currentState.employees || [];
   const parsed = parseCandidate(filePath);
-  const validated = buildValidatedImport(parsed, allEmployees);
+  const identityEvidence = typeof db.getEmployeeIdentityEvidence === 'function'
+    ? db.getEmployeeIdentityEvidence((parsed.employees || []).map((employee) => employee.employee_code)) : {};
+  const validated = buildValidatedImport(parsed, allEmployees, currentState.employeeCodeAliases || [], identityEvidence);
   const summary = { ...parsed.summary, ...validated.stats };
+  const forceDuplicateAsNew = Boolean(options?.forceDuplicateAsNew);
 
   if (validated.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
       throw new Error(validated.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
   }
 
-  if (summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)) {
+  const reconciliation = db.previewUniformIssueReconciliation(validated.validIssues, summary.filePath);
+  if (!forceDuplicateAsNew && summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)
+      && !(validated.employeeIdentityReviews || []).length
+      && reconciliation.inserts.length === 0 && reconciliation.reconciliationCases.length === 0) {
     if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(summary.importHash, summary.detectedItems || []);
+    // Re-evaluate persisted distributions on duplicate imports too. The
+    // authoritative recalculator is idempotent and can repair stale queues.
+    if (typeof db.recalculateReviews === 'function') db.recalculateReviews();
     return { ...summary, duplicate: true, inserted: 0, updated: 0, skipped: summary.totalWorksheetRows || summary.totalRows || 0 };
   }
+
+  const reconciliationActions = options?.reconciliationActions || {};
+  const approvedReconciliation = db.validateUniformIssueReconciliation(validated.validIssues, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: summary.filePath });
+  summary.newDistributionCount = reconciliation.inserts.length;
+  summary.unchangedDistributionCount = reconciliation.unchanged.length;
+  summary.changedDistributionCount = reconciliation.reconciliationCases.length;
+  summary.existingDuplicateDistributionCount = reconciliation.duplicateExistingRows;
+  summary.status = 'Processing';
+  const importId = db.recordImport({ ...summary, importHash: forceDuplicateAsNew ? null : summary.importHash });
 
   const employeeResult = db.bulkUpsertEmployees(validated.validEmployees);
   summary.inserted = employeeResult.inserted || 0;
@@ -818,8 +983,16 @@ function importWorkbook(filePath, db) {
     db.bulkCreateReviews(validated.reviews);
   }
 
-  const importId = db.recordImport(summary);
-  db.bulkCreateUniformIssues(validated.validIssues, importId);
+  if (validated.employeeIdentityReviews?.length && typeof db.createEmployeeIdentityReviews === 'function') {
+    db.createEmployeeIdentityReviews(validated.employeeIdentityReviews, importId);
+  }
+  const distributionStats = db.applyUniformIssueReconciliation(validated.validIssues, importId, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: summary.filePath });
+  summary.insertedDistributions = distributionStats.inserted;
+  summary.updatedDistributions = distributionStats.updated;
+  summary.skippedUnchangedDistributions = distributionStats.skippedUnchanged;
+  summary.newDistributionCount = distributionStats.inserted;
+  summary.changedDistributionCount = approvedReconciliation.reconciliationCases.length;
+  summary.existingDuplicateDistributionCount = distributionStats.existingDuplicateRows;
 
   if (typeof db.evaluateEntitlementsForImport === "function") {
     const generatedReviews = db.evaluateEntitlementsForImport(importId);
@@ -828,10 +1001,12 @@ function importWorkbook(filePath, db) {
       db.updateImportReviewsCount(importId, summary.generatedReviews);
     }
   }
+  for (const employeeCode of distributionStats.affectedEmployeeCodes) db.recalculateReviewsForEmployee(employeeCode);
 
   summary.durationMs = Date.now() - start;
   summary.failedCount = validated.validationErrors.length;
   summary.duplicateCount = summary.duplicateWorksheetRows || 0;
+  if (typeof db.completeImport === 'function') db.completeImport(importId, summary);
   
   console.log("\n=== IMPORT AUDIT REPORT ===");
   console.log(`Employees Found: ${validated.stats.expectedTotalEmployees}`);
@@ -839,7 +1014,9 @@ function importWorkbook(filePath, db) {
   console.log(`Employees Updated: ${summary.updated}`);
   console.log(`Employees With Zero Items: ${validated.stats.employeesWithZeroItems}`);
   console.log(`Employees With Distribution: ${validated.stats.employeesWithItems}`);
-  console.log(`Distribution Records Created: ${validated.stats.generatedIssues}`);
+  console.log(`Distribution Records Inserted: ${distributionStats.inserted}`);
+  console.log(`Distribution Records Updated: ${distributionStats.updated}`);
+  console.log(`Unchanged Distribution Records Skipped: ${distributionStats.skippedUnchanged}`);
   console.log(`Review Records Created: ${summary.generatedReviews}`);
   if (validated.validationErrors.length) console.log(`Validation Errors: ${validated.validationErrors.length}`);
   console.log("PASS\n");

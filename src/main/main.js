@@ -2,17 +2,18 @@ const fs = require("fs");
 const XLSX = require("xlsx");
 const initSqlJs = require("sql.js");
 const path = require("path");
-const { fork } = require("child_process");
 const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
 const { createDatabase } = require("./database/database");
 const { localDateKey, millisecondsUntilNextLocalDay } = require("./database/hold-review-dates");
 const { exportToExcel, exportAnalyticsExcel, exportDecisionRegisterPdf } = require('./services/export-engine');
 const { applyBulkPolicyChange, persistThenRecalculate } = require('./services/review-queue-updates');
 const { buildValidatedImport } = require("./import/smart-importer");
+const { ImportPreviewSession } = require("./import/preview-session");
 const { parseActualPriceFile } = require("./services/actual-price-import");
+const { runImportWorker } = require("./import/worker-runner");
 
 let db;
-let pendingImportCache = null; 
+const importPreviewSession = new ImportPreviewSession();
 let lastHoldReconciliationDate = null;
 let holdDateBoundaryTimer = null;
 
@@ -64,6 +65,10 @@ function createWindow() {
 
     // YEH LINE MISSING THI! Iske bina app HTML load hi nahi karega.
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+    mainWindow.on("closed", () => {
+      // Worker requests are cancelled by renderer destruction through IPC sender cleanup.
+      importPreviewSession.invalidate();
+    });
 }
 
 app.whenReady().then(async () => {
@@ -114,25 +119,19 @@ const buildProgressCb = (event, title = "Processing") => (importId, idx, totalIm
 
 ipcMain.handle("app:getState", (_event, options = {}) => handleSafe(() => db.getState(options)));
 
-function runImportWorker(message) {
-  return new Promise((resolve, reject) => {
-    const worker = fork(path.join(__dirname, "import/import-worker.js"), [], { stdio: ["ignore", "inherit", "inherit", "ipc"] });
-    const timeout = setTimeout(() => { worker.kill(); reject(new Error("Import timed out.")); }, 900000);
-    
-    worker.once("message", (msg) => { 
-      clearTimeout(timeout); 
-      worker.kill(); 
-      if (msg.ok) resolve(msg.parsed || msg.inspection || {}); 
-      else reject(new Error(msg.error?.message || "Worker Failed")); 
-    });
-    
-    worker.once("error", (err) => { clearTimeout(timeout); reject(err); });
-    worker.once("exit", (code) => { if (code !== 0 && code !== null) { clearTimeout(timeout); reject(new Error(`Worker exited: ${code}`)); } });
-    worker.send(message);
+function runImportWorkerForWindow(event, message, onProgress = null) {
+  return runImportWorker(message, {
+    workerPath: path.join(__dirname, "import/import-worker.js"),
+    userDataPath: app.getPath("userData"),
+    isSenderDestroyed: () => event.sender.isDestroyed(),
+    onProgress: (data) => {
+      if (!event.sender.isDestroyed()) onProgress?.(data);
+    },
   });
 }
 
 ipcMain.handle("app:chooseAndImportWorkbook", (event) => handleSafe(async () => {
+  importPreviewSession.invalidate();
   const result = await dialog.showOpenDialog({
     title: "Import Employee Master",
     filters: [{ name: "Excel Workbooks", extensions: ["xlsx", "xls", "xlsm", "xlsb", "csv"] }],
@@ -147,9 +146,19 @@ ipcMain.handle("app:chooseAndImportWorkbook", (event) => handleSafe(async () => 
     operationTitle: "Analyzing Workbook",
     operationDescription: "Inspecting worksheets and identifying employee distribution records.",
     operationKicker: "WORKBOOK ANALYSIS",
+    stageIndex: 1,
+    stageCount: 3,
+    stage: "Opening workbook",
     status: "Reading workbook structure...",
   });
-  const inspectionRaw = await runImportWorker({ type: "inspect-workbook", filePath: result.filePaths[0] });
+  const inspectionRaw = await runImportWorkerForWindow(event, { type: "inspect-workbook", filePath: result.filePaths[0] }, (progress) => {
+    event.sender.send("import-progress", {
+      operationTitle: "Analyzing Workbook",
+      operationDescription: "Inspecting worksheets and identifying employee distribution records.",
+      operationKicker: "WORKBOOK ANALYSIS",
+      ...progress,
+    });
+  });
   const inspection = inspectionRaw || {};
   inspection.candidates = Array.isArray(inspection.candidates) ? inspection.candidates : [];
 
@@ -157,56 +166,107 @@ ipcMain.handle("app:chooseAndImportWorkbook", (event) => handleSafe(async () => 
 }));
 
 ipcMain.handle("app:previewImportSelectedSheet", (event, request) => handleSafe(async () => {
+  const previewGeneration = importPreviewSession.begin();
   const start = Date.now();
   event.sender.send("import-progress", {
     operationTitle: "Validating Records",
     operationDescription: "Checking employee rows and item quantities against current import rules.",
     operationKicker: "WORKBOOK VALIDATION",
+    stageIndex: 1,
+    stageCount: 6,
+    stage: "Opening workbook",
     status: `Reading worksheet ${request.sheetName}...`,
   });
-  const parsedRaw = await runImportWorker({ type: "parse-workbook", filePath: request.filePath, sheetName: request.sheetName });
+  const parsedRaw = await runImportWorkerForWindow(event, { type: "parse-workbook", filePath: request.filePath, sheetName: request.sheetName }, (progress) => {
+    event.sender.send("import-progress", {
+      operationTitle: "Validating Records",
+      operationDescription: "Reading the selected worksheet and preparing employee and distribution validation.",
+      operationKicker: "WORKBOOK VALIDATION",
+      ...progress,
+      stageCount: 6,
+    });
+  });
 
   const parsed = parsedRaw || {};
   parsed.summary = parsed.summary || { totalRows: 0 };
   parsed.worksheetRows = Array.isArray(parsed.worksheetRows) ? parsed.worksheetRows : [];
 
-  const allEmployees = db.getState().employees || [];
-  const validated = buildValidatedImport(parsed, allEmployees);
+  event.sender.send("import-progress", {
+    operationTitle: "Validating Records",
+    operationDescription: "Checking employee rows and item quantities against current import rules.",
+    operationKicker: "WORKBOOK VALIDATION",
+    stageIndex: 5,
+    stageCount: 6,
+    stage: "Loading existing employee records",
+    status: "Loading saved employee identities for duplicate matching...",
+  });
+  await yieldEventLoop();
+  const currentState = db.getState();
+  const allEmployees = currentState.employees || [];
+  event.sender.send("import-progress", {
+    operationTitle: "Validating Records",
+    operationDescription: "Checking employee rows and item quantities against current import rules.",
+    operationKicker: "WORKBOOK VALIDATION",
+    stageIndex: 6,
+    stageCount: 6,
+    stage: "Validating employee and distribution rows",
+    status: `Validating ${parsed.worksheetRows.length.toLocaleString()} worksheet rows...`,
+  });
+  await yieldEventLoop();
+  const identityEvidence = typeof db.getEmployeeIdentityEvidence === 'function'
+    ? db.getEmployeeIdentityEvidence((parsed.employees || []).map((employee) => employee.employee_code)) : {};
+  const validated = buildValidatedImport(parsed, allEmployees, currentState.employeeCodeAliases || [], identityEvidence);
+  const reconciliation = db.previewUniformIssueReconciliation(validated.validIssues, parsed.summary.filePath);
+  parsed.summary.duplicate = Boolean(parsed.summary.importHash && db.hasImportHash(parsed.summary.importHash));
+  parsed.summary.newDistributionCount = reconciliation.inserts.length;
+  parsed.summary.unchangedDistributionCount = reconciliation.unchanged.length;
+  parsed.summary.changedDistributionCount = reconciliation.reconciliationCases.length;
+  parsed.summary.existingDuplicateDistributionCount = reconciliation.duplicateExistingRows;
   
   parsed.summary = { ...parsed.summary, ...validated.stats };
 
-  pendingImportCache = {
+  const previewData = importPreviewSession.publish(previewGeneration, {
       summary: parsed.summary,
       validEmployees: validated.validEmployees,
       validIssues: validated.validIssues,
       validationErrors: validated.validationErrors,
       reviews: validated.reviews,
+      employeeIdentityReviews: validated.employeeIdentityReviews || [],
+      reconciliation,
       durationMs: Date.now() - start
-  };
+  });
+
+  event.sender.send("import-progress", {
+    operationTitle: "Validating Records",
+    operationDescription: "Checking employee rows and item quantities against current import rules.",
+    operationKicker: "WORKBOOK VALIDATION",
+    stageIndex: 6,
+    stageCount: 6,
+    stage: "Validation complete",
+    status: "Validation finished. Preparing the import preview...",
+  });
 
   return { 
       canceled: false, 
       preview: { 
+          previewId: previewData.previewId,
           summary: parsed.summary, 
-          validationErrors: validated.validationErrors 
+          validationErrors: validated.validationErrors,
+          reconciliation,
       } 
   };
 }));
 
-ipcMain.handle("app:commitImport", async (event) => {
+ipcMain.handle("app:commitImport", async (event, commitRequest = {}) => {
   try {
     const result = await (async () => {
       await yieldEventLoop();
       
       const start = Date.now();
-      const safeData = pendingImportCache;
-
-      if (!safeData) {
-        throw new Error("Session expired or cache lost. Please select and preview the Excel sheet again.");
-      }
+      const safeData = importPreviewSession.require(commitRequest);
 
       if (safeData.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
-        pendingImportCache = null;
+        importPreviewSession.invalidate();
         throw new Error(safeData.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
       }
 
@@ -221,15 +281,28 @@ ipcMain.handle("app:commitImport", async (event) => {
       sendImportProgress({ progress: 2, stageIndex: 1, stage: "Checking workbook identity", status: "Checking for duplicate imports..." });
       await yieldEventLoop();
 
-      if (safeData.summary.importHash && typeof db.hasImportHash === 'function' && db.hasImportHash(safeData.summary.importHash)) {
+      const forceDuplicateAsNew = Boolean(commitRequest?.forceDuplicateAsNew);
+      safeData.summary.duplicateAsNew = Boolean(forceDuplicateAsNew && safeData.summary.duplicate);
+      const reconciliationActions = commitRequest?.reconciliationActions || {};
+      const currentReconciliation = db.previewUniformIssueReconciliation(safeData.validIssues, safeData.summary.filePath);
+      if (!forceDuplicateAsNew && safeData.summary.importHash && typeof db.hasImportHash === 'function' && db.hasImportHash(safeData.summary.importHash)
+          && !(safeData.employeeIdentityReviews || []).length
+          && currentReconciliation.inserts.length === 0 && currentReconciliation.reconciliationCases.length === 0) {
         if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(safeData.summary.importHash, safeData.summary.detectedItems || []);
+        // A duplicate workbook adds no distribution rows, but running the same
+        // idempotent evaluator repairs a queue left stale by an earlier import
+        // or a previously missing policy synchronization.
+        await db.recalculateReviews(buildProgressCb(event, "Refreshing Review Queue"));
         safeData.summary.duplicate = true; 
         safeData.summary.inserted = 0; 
         safeData.summary.updated = 0; 
         safeData.summary.skipped = safeData.summary.totalWorksheetRows || 0;
-        pendingImportCache = null; 
+        importPreviewSession.invalidate();
         return { canceled: false, summary: safeData.summary, state: db.getState() };
       }
+
+      const approvedReconciliation = db.validateUniformIssueReconciliation(safeData.validIssues, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: safeData.summary.filePath });
+      const importId = db.recordImport({ ...safeData.summary, importHash: forceDuplicateAsNew ? null : safeData.summary.importHash, status: 'Processing' });
 
       let inserted = 0;
       let updated = 0;
@@ -265,20 +338,18 @@ ipcMain.handle("app:commitImport", async (event) => {
       sendImportProgress({ progress: 40, stageIndex: 3, stage: "Recording import details", status: "Saving import metadata..." });
       await yieldEventLoop();
       
-      const importId = db.recordImport(safeData.summary);
+      if (safeData.employeeIdentityReviews.length) db.createEmployeeIdentityReviews(safeData.employeeIdentityReviews, importId);
 
       const issCount = safeData.validIssues.length;
-      if (issCount > 0) {
-        const ISS_CHUNK = 500;
-        for (let i = 0; i < issCount; i += ISS_CHUNK) {
-          const chunk = safeData.validIssues.slice(i, i + ISS_CHUNK);
-          db.bulkCreateUniformIssues(chunk, importId);
-          const progress = 40 + (35 * (Math.min(i + ISS_CHUNK, issCount) / issCount));
-          const processed = Math.min(i + ISS_CHUNK, issCount);
-          sendImportProgress({ progress, stageIndex: 3, stage: "Saving uniform distributions", recordsProcessed: processed, recordsTotal: issCount, status: `Importing uniform issues (${processed}/${issCount})...` });
-          await yieldEventLoop();
-        }
-      }
+      sendImportProgress({ progress: 45, stageIndex: 3, stage: "Reconciling uniform distributions", recordsProcessed: 0, recordsTotal: issCount, status: `Reconciling ${issCount} distribution rows against existing import history...` });
+      const distributionStats = db.applyUniformIssueReconciliation(safeData.validIssues, importId, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: safeData.summary.filePath });
+      safeData.summary.insertedDistributions = distributionStats.inserted;
+      safeData.summary.updatedDistributions = distributionStats.updated;
+      safeData.summary.skippedUnchangedDistributions = distributionStats.skippedUnchanged;
+      safeData.summary.existingDuplicateDistributionCount = distributionStats.existingDuplicateRows;
+      safeData.summary.newDistributionCount = distributionStats.inserted;
+      safeData.summary.changedDistributionCount = approvedReconciliation.reconciliationCases.length;
+      sendImportProgress({ progress: 75, stageIndex: 3, stage: "Reconciling uniform distributions", recordsProcessed: issCount, recordsTotal: issCount, status: `${distributionStats.inserted} new, ${distributionStats.updated} updated, ${distributionStats.skippedUnchanged} unchanged distribution rows...` });
 
       sendImportProgress({ progress: 75, stageIndex: 4, stage: "Applying entitlement policies", status: "Preparing saved policy configuration..." });
       await yieldEventLoop();
@@ -295,6 +366,9 @@ ipcMain.handle("app:commitImport", async (event) => {
       } else {
         await db.evaluateEntitlementsForImport(importId, null, null, { deferHoldReconciliation: true });
       }
+      for (const employeeCode of distributionStats.affectedEmployeeCodes) {
+        db.recalculateReviewsForEmployee(employeeCode);
+      }
 
       // Hold scheduling is independent of workbook dates; reconcile once the
       // import and its authoritative review recalculation have both succeeded.
@@ -307,8 +381,9 @@ ipcMain.handle("app:commitImport", async (event) => {
       safeData.summary.durationMs = (safeData.durationMs || 0) + (Date.now() - start);
       safeData.summary.failedCount = safeData.validationErrors.length;
       safeData.summary.duplicateCount = safeData.summary.duplicateWorksheetRows || 0;
+      if (typeof db.completeImport === 'function') db.completeImport(importId, safeData.summary);
 
-      pendingImportCache = null;
+      importPreviewSession.invalidate();
       sendImportProgress({ progress: 100, stageIndex: 5, stage: "Finalizing local records", status: "Complete!" });
       await yieldEventLoop();
       
@@ -513,6 +588,7 @@ ipcMain.handle("app:chooseActualPriceImport", () => handleSafe(async () => {
   return { canceled: false, fileName: path.basename(filePath), preview: db.previewActualItemPrices(parsed.rows) };
 }));
 ipcMain.handle("app:saveActualItemPrices", (_event, rows) => handleSafe(() => db.saveActualItemPrices(rows)));
+ipcMain.handle("app:deleteActualItemPrice", (_event, itemName) => handleSafe(() => db.deleteActualItemPrice(itemName)));
 ipcMain.handle("app:exportActualPrices", async (event, kind) => {
   try {
     const data = db.getActualPriceData();
@@ -534,6 +610,12 @@ ipcMain.handle("app:exportActualPrices", async (event, kind) => {
   } catch (error) { return { ok: false, error: error.message || "Could not export Actual Prices." }; }
 });
 ipcMain.handle("app:upsertItem", (_event, item) => handleSafe(() => { db.upsertItem(item); return db.getState(); }));
+ipcMain.handle("app:getEmployeeIdentityReviews", () => handleSafe(() => db.getEmployeeIdentityReviews()));
+ipcMain.handle("app:resolveEmployeeIdentityReview", (_event, payload) => handleSafe(() => {
+  const resolved = db.resolveEmployeeIdentityReview(payload);
+  db.recalculateReviewsForEmployee(resolved.employeeCode);
+  return { ...resolved, state: db.getState() };
+}));
 ipcMain.handle("app:deleteItem", (_event, itemId) => handleSafe(() => { db.deleteItem(itemId); return db.getState(); }));
 ipcMain.handle("app:updateReview", (_event, action) => handleSafe(() => { db.updateReview(action); return db.getState(); }));
 ipcMain.handle("app:correctDecision", (_event, payload) => handleSafe(() => { db.correctDecision(payload); return db.getState(); }));

@@ -2,11 +2,15 @@ const { inspectWorkbook, parseCandidate } = require("./smart-importer");
 
 process.on("message", (message) => {
   if (!message || typeof message !== 'object') return;
-  console.log("Worker started", message.type || "");
+  const safeSend = (payload) => {
+    if (!process.connected) return false;
+    try { process.send(payload, () => {}); return true; } catch (_) { return false; }
+  };
+  const reportProgress = (data) => safeSend({ type: "progress", data });
 
   try {
     if (message.type === "inspect-workbook") {
-      const inspection = inspectWorkbook(message.filePath);
+      const inspection = inspectWorkbook(message.filePath, reportProgress);
       
       // STRICT SHAPE ENFORCEMENT
       const safeInspection = inspection || {};
@@ -14,12 +18,12 @@ process.on("message", (message) => {
       safeInspection.filePath = safeInspection.filePath || "";
       safeInspection.candidates = Array.isArray(safeInspection.candidates) ? safeInspection.candidates : [];
 
-      process.send({ ok: true, inspection: safeInspection });
+      safeSend({ ok: true, inspection: safeInspection });
       return;
     }
 
     if (message.type === "parse-workbook") {
-      const parsed = parseCandidate(message.filePath, message.sheetName || null);
+      const parsed = parseCandidate(message.filePath, message.sheetName || null, reportProgress);
       
       // STRICT SHAPE ENFORCEMENT
       const safeParsed = parsed || {};
@@ -30,10 +34,10 @@ process.on("message", (message) => {
       safeParsed.uniformIssues = Array.isArray(safeParsed.uniformIssues) ? safeParsed.uniformIssues : [];
       safeParsed.headerReport = safeParsed.headerReport || {};
 
-      process.send({ ok: true, parsed: safeParsed });
+      safeSend({ ok: true, parsed: safeParsed });
     }
   } catch (error) {
-    process.send({
+    safeSend({
       ok: false,
       error: {
         message: error.message || "Import failed.",
@@ -42,3 +46,5 @@ process.on("message", (message) => {
     });
   }
 });
+
+process.on("disconnect", () => process.exit(0));

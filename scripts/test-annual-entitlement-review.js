@@ -72,12 +72,54 @@ function assertNoPending(db, employeeCode, message) {
   db.upsertAnnualPolicy({ item_name: 'Shirt', financial_year: 2025, allowed_quantity: 2, status: 'Active' });
   db.upsertAnnualPolicy({ item_name: 'Pant', financial_year: 2025, allowed_quantity: 2, status: 'Active' });
 
+  // Oldest-first allocation is shared across units and uses distribution
+  // period plus the uniform_issue ID, never the later workbook import time.
+  db.upsertAnnualPolicy({ item_name: 'Allocation Pant', financial_year: 2025, allowed_quantity: 2, status: 'Active' });
+  for (const unit of ['PETRONET', 'L&T', 'AMNS-PORT', 'RAYZON']) {
+    db.upsertPolicy({ unit, item_name: 'Allocation Pant', yearly_entitlement: 0, item_cost: 25 });
+  }
+  importRows(db, [
+    ['EMP-ALLOC', 'Allocation Employee', 'Parent', 'PETRONET', 'Apr 2025', 2],
+    ['EMP-ALLOC', 'Allocation Employee', 'Parent', 'L&T', 'May 2025', 1],
+    ['EMP-ALLOC', 'Allocation Employee', 'Parent', 'AMNS-PORT', 'Jun 2025', 2],
+    ['EMP-ALLOC', 'Allocation Employee', 'Parent', 'RAYZON', 'Jul 2025', 1],
+  ], 'oldest-first-allocation.xlsx', ['Employee Code', 'Employee Name', 'Father Name', 'Unit', 'Issue Month', 'Allocation Pant']);
+  let allocationReviews = db.getReviewQueueStage2('EMP-ALLOC').filter((review) => review.item_name === 'Allocation Pant');
+  let allocationHistory = [...new Map(allocationReviews.flatMap((review) => review.history_items || []).map((issue) => [Number(issue.id), issue])).values()]
+    .sort((a, b) => Number(a.issue_year || 9999) - Number(b.issue_year || 9999)
+      || Number(a.issue_month || 99) - Number(b.issue_month || 99) || Number(a.id) - Number(b.id));
+  assert.deepStrictEqual(allocationHistory.map((issue) => [Number(issue.quantity), Number(issue.entitlement_consumed), Number(issue.excess_generated)]), [
+    [2, 2, 0], [1, 0, 1], [2, 0, 2], [1, 0, 1],
+  ], 'The first two oldest units must consume the shared allowance; later unit issues must be excess.');
+  assert.strictEqual(allocationHistory.reduce((sum, issue) => sum + Number(issue.quantity), 0), 6, 'Issued total must reconcile with all four distribution records.');
+  assert.strictEqual(allocationHistory.reduce((sum, issue) => sum + Number(issue.entitlement_consumed), 0), 2);
+  assert.strictEqual(allocationHistory.reduce((sum, issue) => sum + Number(issue.excess_generated), 0), 4);
+  const allocationChildren = allocationReviews.flatMap((review) => review.child_items || []);
+  assert.deepStrictEqual(allocationChildren.map((child) => [child.issue_period_label, Number(child.issued_quantity), Number(child.entitlement_consumed), Number(child.issue_excess_quantity)])
+    .sort((a, b) => a[0].localeCompare(b[0])), [
+      ['Jul 2025', 1, 0, 1], ['Jun 2025', 2, 0, 2], ['May 2025', 1, 0, 1],
+    ].sort((a, b) => a[0].localeCompare(b[0])), 'Review transaction data must expose each distribution’s own issued and allocated quantities.');
+  assert(allocationReviews.every((review) => Number(review.issued_qty) === 6), 'Review parents intentionally retain the entitlement-scope total for aggregate display.');
+  const allocationParentCount = allocationReviews.length;
+  const lAndTReview = allocationReviews.find((review) => review.unit === 'L&T');
+  assert(lAndTReview, 'The L&T one-unit excess review should exist.');
+  db.updateReview({ id: lAndTReview.id, approved_by: 'Allocation Test', reason: 'Verify finalized allocation remains stable', quantity_decisions: { deduct: 1, waive: 0, hold: 0 } });
+  const allocationDeduction = db.getState().salaryDeductions.find((row) => Number(row.review_id) === Number(lAndTReview.id) && row.is_active);
+  assert(allocationDeduction && Number(allocationDeduction.amount) === 25, 'The transaction deduction should persist at its existing unit rate.');
+  db.recalculateReviews();
+  allocationReviews = db.getReviewQueueStage2('EMP-ALLOC').filter((review) => review.item_name === 'Allocation Pant');
+  assert.strictEqual(allocationReviews.length, allocationParentCount, 'Repeated recalculation must not create duplicate transaction review parents.');
+  const recalculatedLAndT = allocationReviews.find((review) => Number(review.id) === Number(lAndTReview.id));
+  assert.strictEqual(Number(recalculatedLAndT.sum_deduct), 1, 'Recalculation must preserve the finalized transaction quantity.');
+  assert.strictEqual(db.getState().salaryDeductions.filter((row) => Number(row.review_id) === Number(lAndTReview.id) && row.is_active).length, 1, 'Recalculation must not duplicate payroll deductions.');
+  assert.strictEqual(db.getState().uniformIssueCount, 4, 'Recalculation must not alter distribution history.');
+
   // A and B: annual item entitlements are shared across units; shirt and pant are independent.
   importRows(db, [['EMP-1', 'Employee One', 'Father One', 'Unit A', 'Apr 2025', 1, 1]], 'unit-a.xlsx');
   assertNoPending(db, 'EMP-1', 'One shirt and one pant within their allowances must not be reviewed.');
   importRows(db, [['EMP-1', 'Employee One', 'Father One', 'Unit B', 'May 2025', 1, 0]], 'unit-b.xlsx');
   assertNoPending(db, 'EMP-1', 'One shirt from each of two units must total the shared allowance of two.');
-  assert.strictEqual(db.getState().uniformIssueCount, 3);
+  assert.strictEqual(db.getState().uniformIssues.filter((issue) => issue.employee_code === 'EMP-1').length, 3);
 
   // C: the third shirt, from another unit, is the only genuine excess.
   importRows(db, [['EMP-1', 'Employee One', 'Father One', 'Unit B', 'Jun 2025', 1, 0]], 'unit-b-third.xlsx');
@@ -96,19 +138,29 @@ function assertNoPending(db, employeeCode, message) {
   // H: identical source workbook is rejected by the persisted import hash.
   const duplicate = importWorkbook(path.join(tmp, 'unit-b-third.xlsx'), db);
   assert.strictEqual(duplicate.duplicate, true);
-  assert.strictEqual(db.getState().uniformIssueCount, 4, 'Duplicate import must not count the same distribution twice.');
+  assert.strictEqual(db.getState().uniformIssues.filter((issue) => issue.employee_code === 'EMP-1').length, 4, 'Duplicate import must not count the same distribution twice.');
 
-  // E: an unknown annual allowance is not treated as zero or as confirmed excess.
+  // E: automatic zero-quantity annual policies are valid persisted allowances.
   db.upsertItem({ item_code: 'CAP', item_name: 'Cap', cost: 0 });
   importRows(db, [['EMP-3', 'Employee Three', 'Father Three', 'Unit C', 'Apr 2025', 0, 0, 1]], 'missing-policy.xlsx', [...periodHeaders, 'Cap']);
-  assertNoPending(db, 'EMP-3', 'A missing annual policy must not create a confirmed excess review.');
+  let autoZeroReview = db.getReviewQueueStage2('EMP-3').find((review) => Number(review.remaining_qty) > 0);
+  assert(autoZeroReview, 'Import must evaluate a newly synchronized zero-allowance annual policy without requiring an Entitlements visit.');
+  assert.strictEqual(Number(autoZeroReview.excess_qty), 1, 'The review must use the actual imported quantity and financial-year scope.');
+  assert(db.getReviewQueueStage1().some((row) => row.employee_code === 'EMP-3'), 'The persisted pending review must appear in the Review Queue employee list after import.');
   const missingPolicy = db.getState().annualPolicies.find((row) => row.item_name === 'Cap' && Number(row.financial_year) === 2025);
   assert(missingPolicy && Number(missingPolicy.allowed_quantity) === 0 && missingPolicy.status === 'Unconfigured', 'Automatically synchronized annual rows must remain explicitly unconfigured.');
-  const missingSuggestion = db.getState().missingPolicySuggestions.find((row) => row.item_name === 'Cap' && Number(row.financial_year) === 2025);
-  assert(missingSuggestion, 'Missing annual policy must remain visible to policy management.');
-  db.createAnnualPolicyFromSuggestion({ item_name: 'Cap', financial_year: 2025, allowed_quantity: 1 }, missingSuggestion);
+  assert(!db.getState().missingPolicySuggestions.some((row) => row.item_name === 'Cap' && Number(row.financial_year) === 2025), 'An existing zero-quantity policy must not be suggested as missing.');
+
+  // The Review Queue action uses the same evaluator and respects the saved mode.
+  const capReviewId = Number(autoZeroReview.id);
   db.recalculateReviews();
-  assertNoPending(db, 'EMP-3', 'Configuring the suggested annual policy must not create a false review.');
+  autoZeroReview = db.getReviewQueueStage2('EMP-3').find((review) => Number(review.id) === capReviewId);
+  assert(autoZeroReview && Number(autoZeroReview.remaining_qty) === 1, 'Normal Recalculate Reviews must retain the genuine zero-allowance excess.');
+  assert.strictEqual(db.getState().reviews.filter((row) => row.employee_code === 'EMP-3' && row.item_name === 'Cap').length, 1, 'Repeated recalculation must not duplicate the review parent.');
+
+  db.upsertAnnualPolicy({ item_name: 'Cap', financial_year: 2025, allowed_quantity: 1, status: 'Active' });
+  db.recalculateReviews();
+  assertNoPending(db, 'EMP-3', 'An allowance equal to the imported quantity must remove the pending excess.');
 
   // Period labels that contain a financial-year range resolve to its start year.
   importRows(db, [['EMP-10', 'Employee Ten', 'Father Ten', 'Unit K', '2025-26', 1, 0]], 'fiscal-period.xlsx');
@@ -116,6 +168,9 @@ function assertNoPending(db, employeeCode, message) {
 
   // F: whitespace/case-normalized unit/item policy lookup and unit-wise behavior.
   db.setReviewQueueCalculationMode('unit_wise');
+  // Annual zero policies must not silently replace Unit-wise policy rules.
+  importRows(db, [['EMP-14', 'Employee Fourteen', 'Father Fourteen', 'Unit N', 'Apr 2025', 0, 0]], 'unit-mode-no-policy.xlsx');
+  assertNoPending(db, 'EMP-14', 'Unit-wise mode must not use a zero annual policy when no matching unit policy exists.');
   db.upsertPolicy({ unit: 'Unit D', item_name: 'Shirt', yearly_entitlement: 1, item_cost: 0 });
   importRows(db, [['EMP-4', 'Employee Four', 'Father Four', '  unit   d  ', 'Apr 2025', 2, 0]], 'normalized-policy.xlsx');
   const normalizedReview = db.getReviewQueueStage2('EMP-4').find((review) => Number(review.remaining_qty) > 0);

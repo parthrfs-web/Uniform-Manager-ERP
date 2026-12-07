@@ -144,6 +144,7 @@ async function main() {
     ['DR002', 'No Inventory Test', 'Parent Name', 'REPORT-UNIT', 'Store', 'Jan 2026', 1],
   ]), 'DISTRIBUTION');
   XLSX.writeFile(noInventoryWorkbook, noInventorySource);
+  db.setReviewQueueCalculationMode('unit_wise');
   importWorkbook(noInventorySource, db);
   if (Number(db.getActualPriceData().prices.find((row) => row.item_name === 'Unstocked Jacket')?.actual_price) !== 0) throw new Error('A newly detected item did not receive the Actual Price default of 0.');
   db.upsertPolicy({ unit: 'REPORT-UNIT', item_name: 'Unstocked Jacket', yearly_entitlement: 0, item_cost: 44 });
@@ -166,16 +167,39 @@ async function main() {
   if (bulkResult.updated !== 1 || bulkResult.rejected !== 1) throw new Error('Bulk Actual Price commit did not report the default row update and rejected row accurately.');
   const bulkUpdate = db.saveActualItemPrices([{ item_name: 'Report Coat', actual_price: 185 }]);
   if (bulkUpdate.updated !== 1 || Number(db.getDetailedDeductionReport({ employeeCode: 'DR001', financialYear: '2025', distributionMonth: '1' }).itemInfo[0].actual_rate) !== 185) throw new Error('Bulk Actual Price update did not refresh the Detailed Report value.');
+  const deductionRateBeforeActualBulk = Number(db.getState().policies.find((row) => row.unit === 'REPORT-UNIT' && row.item_name === 'Report Coat')?.item_cost);
+  const actualPriceBatch = db.saveActualItemPrices([{ item_name: 'Report Coat', actual_price: 186 }, { item_name: 'Report Boots', actual_price: 52 }]);
+  if (actualPriceBatch.updated !== 2 || Number(db.getActualPriceData().prices.find((row) => row.item_name === 'Report Coat')?.actual_price) !== 186 || Number(db.getActualPriceData().prices.find((row) => row.item_name === 'Report Boots')?.actual_price) !== 52) throw new Error('Multi-item Actual Price batch did not persist every staged item.');
+  if (Number(db.getState().policies.find((row) => row.unit === 'REPORT-UNIT' && row.item_name === 'Report Coat')?.item_cost) !== deductionRateBeforeActualBulk) throw new Error('Actual Price batch unexpectedly modified the independent Unit-wise deduction rate.');
+
+  db.saveActualItemPrices([{ item_name: 'Report Boots', actual_price: 51 }]);
+  const issueCountBeforePriceDelete = db.getState().uniformIssues.length;
+  const deletePrice = db.deleteActualItemPrice('Report Boots');
+  if (!deletePrice.deleted || deletePrice.data.prices.some((row) => row.item_name.toLowerCase() === 'report boots')) throw new Error('Actual Price deletion did not remove the selected persisted record.');
+  if (!deletePrice.data.items.some((item) => item.toLowerCase() === 'report boots') || db.getState().uniformIssues.length !== issueCountBeforePriceDelete) throw new Error('Deleting an Actual Price changed recognized-item or distribution history.');
+  const priceAfterDeleteImportPath = path.join(dir, 'report-boots-after-delete.xlsx');
+  const priceAfterDeleteWorkbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(priceAfterDeleteWorkbook, XLSX.utils.aoa_to_sheet([
+    ['Emp Code', 'Name', 'Father Name', 'Unit', 'Godown', 'Month', 'Report Boots'],
+    ['DR003', 'After Delete', 'Parent Name', 'REPORT-UNIT', 'Store', 'Feb 2026', 1],
+  ]), 'DISTRIBUTION');
+  XLSX.writeFile(priceAfterDeleteWorkbook, priceAfterDeleteImportPath);
+  importWorkbook(priceAfterDeleteImportPath, db);
+  if (db.getActualPriceData().prices.some((row) => row.item_name.toLowerCase() === 'report boots')) throw new Error('A later recognized distribution silently recreated an explicitly deleted Actual Price.');
+  if (!db.getState().annualPolicies.some((row) => row.item_name === 'Report Boots' && Number(row.financial_year) === 2025)) throw new Error('Actual Price deletion removed the independent annual entitlement policy.');
   const reopenedDb = await createDatabase(dir);
   const reopenedState = reopenedDb.getState();
   const reopenedPolicy = reopenedState.policies.find((row) => row.unit === 'REPORT-UNIT' && row.item_name === 'Report Coat');
   const reopenedAnnual = reopenedState.annualPolicies.find((row) => row.item_name === 'Report Coat' && Number(row.financial_year) === 2025);
-  if (Number(reopenedPolicy?.item_cost) !== 130 || Number(reopenedAnnual?.allowed_quantity) !== 5 || Number(reopenedDb.getActualPriceData().prices.find((row) => row.item_name === 'Report Coat')?.actual_price) !== 185) throw new Error('Detailed Report edited values did not persist after reopening the local database.');
+  if (Number(reopenedPolicy?.item_cost) !== 130 || Number(reopenedAnnual?.allowed_quantity) !== 5 || Number(reopenedDb.getActualPriceData().prices.find((row) => row.item_name === 'Report Coat')?.actual_price) !== 186) throw new Error('Detailed Report edited values did not persist after reopening the local database.');
   const reopenedActualPriceData = reopenedDb.getActualPriceData();
+  if (reopenedActualPriceData.prices.some((row) => row.item_name.toLowerCase() === 'report boots')) throw new Error('Explicit Actual Price deletion did not persist after reopening the database.');
+  const restoredPrice = reopenedDb.saveActualItemPrices([{ item_name: 'Report Boots', actual_price: 52 }]);
+  if (restoredPrice.inserted !== 1 || Number(reopenedDb.getActualPriceData().prices.find((row) => row.item_name === 'Report Boots')?.actual_price) !== 52) throw new Error('Explicitly saving an Actual Price did not restore a deleted price record.');
   if (zeroQuantityItemNames.some((item) => !reopenedActualPriceData.items.some((saved) => saved.toLowerCase() === item.toLowerCase()))) throw new Error('Recognized imported item names did not persist after reopening the database.');
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
   const styles = fs.readFileSync(path.join(__dirname, '../src/renderer/styles/styles.css'), 'utf8');
-  if (!html.includes('id="bulkEditActualPrices"') || !html.includes('actual-price-table-scroll') || !styles.includes('.actual-price-table-scroll { max-height: 420px; overflow-y: auto; }')) throw new Error('Actual Prices bulk-edit control or section-specific vertical scrolling is missing.');
+  if (!html.includes('id="bulkEditActualPrices"') || !html.includes('id="actualPriceBulkSearch"') || !html.includes('id="actualPriceBulkSave"') || !html.includes('actual-price-table-scroll') || !styles.includes('.actual-price-table-scroll { max-height: 420px; overflow-y: auto; }')) throw new Error('Actual Prices searchable bulk editor, save control, or section-specific vertical scrolling is missing.');
   console.log('Detailed report database validation passed.');
 }
 

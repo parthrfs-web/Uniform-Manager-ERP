@@ -11,10 +11,10 @@ async function main() {
   const workbookPath = path.join(directory, 'annual-policy-fixture.xlsx');
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
-    ['Emp Code', 'Name', 'Father Name', 'Unit', 'Godown', 'Month', 'Imported Coat', 'Imported Cap', 'No Quantity Item'],
-    ['A001', 'Bulk Test One', 'Father One', 'UNIT-A', 'Store', 'Mar 2025', 1, 0, 0],
-    ['A001', 'Bulk Test One', 'Father One', 'UNIT-B', 'Store', 'Apr 2025', 1, 0, 0],
-    ['A002', 'Bulk Test Two', 'Father Two', 'UNIT-A', 'Store', 'Apr 2025', 0, 1, 0],
+    ['Emp Code', 'Name', 'Father Name', 'Unit', 'Godown', 'Month', 'Imported Coat', 'Imported Cap', 'No Quantity Item', 'Imported Shirt', 'Belt Black'],
+    ['A001', 'Bulk Test One', 'Father One', 'UNIT-A', 'Store', 'Mar 2025', 1, 0, 0, 0, 0],
+    ['A001', 'Bulk Test One', 'Father One', 'UNIT-B', 'Store', 'Apr 2025', 1, 0, 0, 0, 0],
+    ['A002', 'Bulk Test Two', 'Father Two', 'UNIT-A', 'Store', 'Apr 2025', 0, 1, 0, 0, 0],
   ]), 'DISTRIBUTION');
   XLSX.writeFile(workbook, workbookPath);
 
@@ -23,20 +23,29 @@ async function main() {
   db.upsertItem({ item_code: 'ANNUAL-MASTER-ONLY', item_name: 'Master Only Coat', category: 'Uniform', size: 'Standard', cost: 0 });
   db.upsertAnnualPolicy({ item_name: 'Imported Coat', financial_year: 2024, allowed_quantity: 7 });
   db.upsertAnnualPolicy({ item_name: 'Imported Coat', financial_year: 2025, allowed_quantity: 4 });
+  db.upsertAnnualPolicy({ item_name: 'Imported Shirt', financial_year: 2025, allowed_quantity: 2 });
+  db.upsertAnnualPolicy({ item_name: 'Belt Black', financial_year: 2025, allowed_quantity: 1 });
   db.upsertPolicy({ unit: 'UNIT-A', item_name: 'Imported Cap', yearly_entitlement: 9, item_cost: 0 });
   db.recalculateReviews();
 
   let state = db.getState({ distributionLimit: 1000 });
   const applicableYears = state.entitlementOptions.annualFinancialYears;
   if (!applicableYears.includes(2024) || !applicableYears.includes(2025)) throw new Error('Financial-year options omitted historical distribution years.');
+  if (state.missingPolicySuggestions.length !== 0) {
+    throw new Error(`Recognized items with automatically-created zero policies were incorrectly suggested as missing: ${JSON.stringify(state.missingPolicySuggestions)}.`);
+  }
   const recognizedItems = state.entitlementOptions.items;
-  for (const name of ['Imported Coat', 'Imported Cap', 'Master Only Coat', 'No Quantity Item']) {
+  for (const name of ['Imported Coat', 'Imported Cap', 'Master Only Coat', 'No Quantity Item', 'Imported Shirt', 'Belt Black']) {
     if (!recognizedItems.includes(name)) throw new Error(`Recognized item ${name} was not detected from master/import data.`);
     for (const year of applicableYears) {
       const policy = state.annualPolicies.find((row) => row.item_name === name && Number(row.financial_year) === year);
       if (!policy) throw new Error(`Missing automatically created annual policy: ${name}, FY ${year}.`);
-      if ((name !== 'Imported Coat' || ![2024, 2025].includes(year)) && Number(policy.allowed_quantity) !== 0) {
-        throw new Error(`New item policy ${name}, FY ${year} should default to 0.`);
+      const savedAllowance = name === 'Imported Coat' && year === 2024 ? 7
+        : name === 'Imported Coat' && year === 2025 ? 4
+          : name === 'Imported Shirt' && year === 2025 ? 2
+            : name === 'Belt Black' && year === 2025 ? 1 : 0;
+      if (Number(policy.allowed_quantity) !== savedAllowance) {
+        throw new Error(`Annual policy quantity for ${name}, FY ${year} was not preserved or defaulted correctly.`);
       }
     }
   }
@@ -51,6 +60,30 @@ async function main() {
   if (Number(state.annualPolicies.find((row) => row.item_name === 'Imported Coat' && Number(row.financial_year) === 2024).allowed_quantity) !== 7
       || Number(state.annualPolicies.find((row) => row.item_name === 'Imported Coat' && Number(row.financial_year) === 2025).allowed_quantity) !== 4) {
     throw new Error('Synchronization overwrote an existing annual quantity.');
+  }
+  const policyCountBeforeDuplicateImport = state.annualPolicies.length;
+  const duplicateImport = importWorkbook(workbookPath, db);
+  if (!duplicateImport.duplicate) throw new Error('Repeated workbook import was not identified as a duplicate.');
+  state = db.getState({ distributionLimit: 1000 });
+  if (state.annualPolicies.length !== policyCountBeforeDuplicateImport
+      || Number(state.annualPolicies.find((row) => row.item_name === 'Imported Coat' && Number(row.financial_year) === 2024)?.allowed_quantity) !== 7
+      || Number(state.annualPolicies.find((row) => row.item_name === 'Imported Coat' && Number(row.financial_year) === 2025)?.allowed_quantity) !== 4
+      || Number(state.annualPolicies.find((row) => row.item_name === 'Imported Shirt' && Number(row.financial_year) === 2025)?.allowed_quantity) !== 2
+      || Number(state.annualPolicies.find((row) => row.item_name === 'Belt Black' && Number(row.financial_year) === 2025)?.allowed_quantity) !== 1) {
+    throw new Error('Repeated import duplicated a policy or overwrote a saved annual quantity.');
+  }
+
+  const capPlaceholder = state.annualPolicies.find((row) => row.item_name === 'Imported Cap' && Number(row.financial_year) === 2025);
+  if (!capPlaceholder || Number(capPlaceholder.allowed_quantity) !== 0) throw new Error('Newly recognized Imported Cap did not receive an annual policy default of 0.');
+  db.deleteAnnualPolicy(capPlaceholder.id);
+  state = db.getState({ distributionLimit: 1000 });
+  if (!state.missingPolicySuggestions.some((row) => row.item_name === 'Imported Cap' && Number(row.financial_year) === 2025)) {
+    throw new Error('A genuinely absent annual policy record was not identified as missing.');
+  }
+  db.upsertAnnualPolicy({ item_name: 'Imported Cap', financial_year: 2025, allowed_quantity: 0 });
+  state = db.getState({ distributionLimit: 1000 });
+  if (state.missingPolicySuggestions.some((row) => row.item_name === 'Imported Cap' && Number(row.financial_year) === 2025)) {
+    throw new Error('An existing zero-quantity annual policy was incorrectly treated as missing.');
   }
 
   const countBeforeRepeat = state.annualPolicies.length;

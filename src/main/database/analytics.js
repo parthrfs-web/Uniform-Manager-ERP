@@ -226,7 +226,7 @@ module.exports = ({ db, scalar, all }) => {
                 ), annual_limits AS (
                     SELECT lower(TRIM(item_name)) AS item_key, CAST(financial_year AS INTEGER) AS financial_year,
                            MAX(allowed_quantity) AS allowed_quantity
-                    FROM annual_policies WHERE lower(COALESCE(status, 'Active')) = 'active'
+                    FROM annual_policies WHERE lower(trim(COALESCE(status, 'Active'))) IN ('active', 'unconfigured')
                     GROUP BY lower(TRIM(item_name)), CAST(financial_year AS INTEGER)
                 ), deduction_months AS (
                     SELECT review_id, MAX(created_at) AS recorded_at, MAX(status) AS status

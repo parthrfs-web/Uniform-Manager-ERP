@@ -11,7 +11,11 @@ module.exports = function getMissingAnnualPolicySuggestions({ all, scalar, norma
   const mode = ["item_annual", "unit_wise", "combined"].includes(configuredMode) ? configuredMode : "item_annual";
   if (mode === 'unit_wise') return [];
 
-  const activePolicies = new Set(all("SELECT item_name, financial_year FROM annual_policies WHERE lower(trim(COALESCE(status, 'Active'))) = 'active'")
+  // A recognized item/year row is not missing just because its annual limit
+  // is still an automatically-created zero-quantity Unconfigured placeholder.
+  // Suggestions are only for genuinely absent policy records. Unconfigured
+  // rows carry a real allowance of zero and are included by the evaluator.
+  const existingPolicies = new Set(all("SELECT item_name, financial_year FROM annual_policies")
     .map((policy) => `${normalizeEntitlementLabel(policy.item_name)}|${Number(policy.financial_year)}`));
   const canonicalItems = new Map();
   all(`SELECT TRIM(item_name) AS item_name FROM (
@@ -33,7 +37,7 @@ module.exports = function getMissingAnnualPolicySuggestions({ all, scalar, norma
     if (isIgnoredIssueItemName(row.item_name)) return false;
     const financialYear = getEntitlementFinancialYear(row);
     if (!Number.isInteger(financialYear) || financialYear < 1900 || financialYear > 9998) return false;
-    return !activePolicies.has(`${normalizeEntitlementLabel(row.item_name)}|${financialYear}`);
+    return !existingPolicies.has(`${normalizeEntitlementLabel(row.item_name)}|${financialYear}`);
   });
   const suggestions = new Map();
   missing.forEach((row) => {

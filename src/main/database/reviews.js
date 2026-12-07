@@ -81,7 +81,9 @@ module.exports = (context) => {
             for (const lot of dueLots) {
                 const child = all('SELECT * FROM review_queue_items WHERE id = ? AND COALESCE(is_active, 1) = 1', [Number(lot.item_id)])[0];
                 if (!child) continue;
-                const amount = Math.min(Number(lot.due_quantity), Number(child.held_quantity || 0));
+                const dueOutstanding = outstandingHoldLots(child.id, dueCycle)
+                    .reduce((sum, holdLot) => sum + Number(holdLot.outstanding_quantity), 0);
+                const amount = Math.min(dueOutstanding, Number(child.held_quantity || 0));
                 if (amount <= 0) continue;
                 consumeHoldLots(child, amount, 'Reopened', {
                     reason: `Automatic monthly hold re-review (${String(dueCycle.year)}-${String(dueCycle.month).padStart(2, '0')})`,
@@ -132,12 +134,13 @@ module.exports = (context) => {
             )
             SELECT 
                 rq.employee_code,
-                MAX(rq.employee_name) AS employee_name,
+                COALESCE(MAX(e.employee_name), MAX(rq.employee_name)) AS employee_name,
                 MAX(rq.unit) AS current_unit,
                 MAX(rq.issue_period_label) AS payroll_month,
                 COUNT(rq.id) AS pending_item_count,
                 SUM(rq.remaining_qty * COALESCE(rq.policy_item_cost, rq.item_cost, 0)) AS estimated_deduction
             FROM pending_reviews rq
+            LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
             GROUP BY rq.employee_code
             ORDER BY MAX(rq.created_at) DESC
         `);
@@ -149,12 +152,14 @@ module.exports = (context) => {
         const rows = all(`
             SELECT 
                 rq.*,
+                COALESCE(e.employee_name, rq.employee_name) AS authoritative_employee_name,
                 COALESCE(up.item_cost, rq.item_cost, 0) AS live_rate,
                 (SELECT COALESCE(SUM(deducted_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_deduct,
                 (SELECT COALESCE(SUM(waived_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_waive,
                 (SELECT COALESCE(SUM(held_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_hold,
                 (SELECT COALESCE(SUM(MAX(0, quantity - deducted_quantity - waived_quantity - held_quantity)), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as remaining_qty
             FROM review_queue rq
+            LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
             LEFT JOIN unit_policies up ON lower(up.unit) = lower(rq.unit) AND lower(up.item_name) = lower(rq.item_name)
             WHERE rq.employee_code = ?
             ORDER BY CASE WHEN rq.status = 'Pending' THEN 0 ELSE 1 END, rq.created_at DESC
@@ -169,7 +174,7 @@ module.exports = (context) => {
                 SELECT id, issued_at as issue_date, quantity, unit, issue_month, issue_year, issue_period_label, remarks, entitlement_consumed, excess_generated
                 FROM uniform_issues
                 WHERE trim(employee_code) = trim(?) AND lower(trim(item_name)) = lower(trim(?))
-                ORDER BY COALESCE(issue_year, 9999) ASC, COALESCE(issue_month, 99) ASC, issued_at ASC, id ASC
+                ORDER BY COALESCE(issue_year, 9999) ASC, COALESCE(issue_month, 99) ASC, id ASC
             `, [row.employee_code, row.item_name]);
             const history = historyCandidates.filter((entry) =>
                 getEntitlementFinancialYear(entry) === row.financial_year
@@ -200,11 +205,12 @@ module.exports = (context) => {
                     rqi.id, rqi.uniform_issue_id, rqi.decision, rqi.quantity, rqi.remarks, rqi.issue_date,
                     rqi.deducted_quantity, rqi.waived_quantity, rqi.held_quantity,
                     MAX(0, rqi.quantity - rqi.deducted_quantity - rqi.waived_quantity - rqi.held_quantity) AS remaining_quantity,
-                    ui.issue_month, ui.issue_year, ui.issue_period_label, ui.remarks as issue_remarks
+                    ui.quantity AS issued_quantity, ui.entitlement_consumed, ui.excess_generated AS issue_excess_quantity,
+                    ui.unit AS issue_unit, ui.issue_month, ui.issue_year, ui.issue_period_label, ui.remarks as issue_remarks
                 FROM review_queue_items rqi
                 LEFT JOIN uniform_issues ui ON rqi.uniform_issue_id = ui.id
                 WHERE rqi.review_queue_id = ? AND COALESCE(rqi.is_active, 1) = 1
-                ORDER BY ui.issued_at ASC, ui.id ASC
+                ORDER BY COALESCE(ui.issue_year, 9999) ASC, COALESCE(ui.issue_month, 99) ASC, ui.id ASC
             `, [row.id]);
             row.child_items.forEach((child) => {
                 child.hold_history = all(`SELECT id, event_type, quantity, decision, reason, actor, related_event_id, due_month, due_year, created_at
@@ -557,12 +563,19 @@ module.exports = (context) => {
             const oldItem = all("SELECT * FROM review_queue_items WHERE id = ? AND COALESCE(is_active, 1) = 1", [childId])[0];
             if (!oldItem) throw new Error(`Review item #${childId} not found.`);
             if (Number(oldItem.is_corrected || 0)) throw new Error("This transaction quantity has already been corrected.");
-            const destination = newDecision === 'No Action' ? null : newDecision;
+            if (oldDecision === 'Hold' && ['Pending', 'No Action'].includes(newDecision)) {
+                throw new Error('Held quantities cannot be reverted to Pending in Correction Centre. Manage them through Held Records.');
+            }
+            const destination = ['No Action', 'Pending'].includes(newDecision) ? null : newDecision;
             if (destination && !['Deduct', 'Waive', 'Hold'].includes(destination)) throw new Error("Invalid correction decision.");
             const quantityColumn = { Deduct: 'deducted_quantity', Waive: 'waived_quantity', Hold: 'held_quantity' };
             const movedQuantity = Number(oldItem[quantityColumn[oldDecision]] || 0);
             if (movedQuantity <= 0) throw new Error("The selected decision quantity is no longer available to correct.");
             if (destination === oldDecision) throw new Error("The new decision is the same as the current decision.");
+            const parentId = Number(oldItem.review_queue_id);
+            const review = all("SELECT * FROM review_queue WHERE id = ?", [parentId])[0];
+            const currentPrice = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || '', oldItem.item_name]) ?? review.item_cost ?? 0;
+            const oldPrice = Number(review.item_cost || 0);
 
             db.run("BEGIN TRANSACTION");
             try {
@@ -581,7 +594,7 @@ module.exports = (context) => {
                 db.run(`INSERT INTO corrections (review_queue_item_id, old_decision, new_decision, reason, corrected_by, created_at, old_quantity, new_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
                     [newItemId, oldDecision, destination || 'Pending', reason, correctedBy, now(), movedQuantity, destination ? movedQuantity : 0]);
 
-                const parentId = Number(oldItem.review_queue_id);
+                db.run("UPDATE review_queue SET item_cost = ?, estimated_amount = excess_qty * ? WHERE id = ?", [currentPrice, currentPrice, parentId]);
                 const totals = all(`SELECT COALESCE(SUM(deducted_quantity), 0) AS deduct, COALESCE(SUM(waived_quantity), 0) AS waive,
                     COALESCE(SUM(held_quantity), 0) AS hold, COALESCE(SUM(MAX(0, quantity - deducted_quantity - waived_quantity - held_quantity)), 0) AS pending
                     FROM review_queue_items WHERE review_queue_id = ? AND COALESCE(is_active, 1) = 1`, [parentId])[0];
@@ -589,13 +602,11 @@ module.exports = (context) => {
                 if (totals.pending > 0) newStatus = 'Pending';
                 else if (totals.hold > 0) newStatus = 'Held';
                 db.run("UPDATE review_queue SET status = ?, decided_at = ? WHERE id = ?", [newStatus, now(), parentId]);
-                const review = all("SELECT * FROM review_queue WHERE id = ?", [parentId])[0];
                 db.run("UPDATE salary_deductions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 db.run("UPDATE waive_records SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 db.run("UPDATE review_decisions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 if (totals.deduct > 0) {
-                    const rate = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || '', review.item_name]) ?? review.item_cost ?? 0;
-                    const amount = totals.deduct * rate;
+                    const amount = totals.deduct * currentPrice;
                     db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                         [review.id, review.employee_code, review.employee_name, review.unit || '', review.issue_month || null, review.issue_year || null, review.issue_period_label || '', amount, review.reason, now(), correctedBy, now(), `Correction: ${reason}`]);
                     const deduction = all("SELECT * FROM salary_deductions WHERE review_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1", [parentId])[0];
@@ -612,7 +623,11 @@ module.exports = (context) => {
                 db.run("ROLLBACK");
                 throw error;
             }
-            audit("Correction Applied", `Item #${childId} ${oldDecision} quantity corrected to ${destination || 'Pending'}`, { entityType: "Correction", entityId: childId, remarks: reason });
+            audit("Correction Applied", `Item #${childId} ${oldDecision} quantity corrected to ${destination || 'Pending'}`, {
+                entityType: "Correction", entityId: childId, remarks: reason,
+                oldValue: { decision: oldDecision, quantity: movedQuantity, unitPrice: oldPrice, recoveryAmount: movedQuantity * oldPrice },
+                newValue: { decision: destination || 'Pending', quantity: destination ? movedQuantity : 0, unitPrice: currentPrice, recoveryAmount: destination === 'Deduct' ? movedQuantity * currentPrice : 0 },
+            });
             save();
             return;
         }
@@ -622,6 +637,9 @@ module.exports = (context) => {
         
         const decisionToSave = newDecision === 'No Action' ? 'Pending' : newDecision;
         if (oldItem.decision === decisionToSave) return;
+        const parentReviewBefore = all("SELECT * FROM review_queue WHERE id = ?", [Number(oldItem.review_queue_id)])[0];
+        const currentPrice = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [parentReviewBefore?.unit || '', oldItem.item_name]) ?? parentReviewBefore?.item_cost ?? 0;
+        const oldPrice = Number(parentReviewBefore?.item_cost || 0);
 
         db.run("BEGIN TRANSACTION");
         try {
@@ -662,6 +680,7 @@ module.exports = (context) => {
             db.run("UPDATE review_decisions SET is_active = 0 WHERE review_id = ?", [parentId]);
 
             const review = all("SELECT * FROM review_queue WHERE id = ?", [parentId])[0];
+            db.run("UPDATE review_queue SET item_cost = ?, estimated_amount = excess_qty * ? WHERE id = ?", [currentPrice, currentPrice, parentId]);
 
             if (totalDeduct > 0) {
                 let liveCost = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || "", review.item_name]);
@@ -699,6 +718,8 @@ module.exports = (context) => {
         audit("Correction Applied", `Item #${itemId} changed ${oldItem.decision} -> ${decisionToSave}`, {
             entityType: "Correction",
             entityId: itemId,
+            oldValue: { decision: oldItem.decision, quantity: Number(oldItem.quantity), unitPrice: oldPrice, recoveryAmount: oldItem.decision === 'Deduct' ? Number(oldItem.quantity) * oldPrice : 0 },
+            newValue: { decision: decisionToSave, quantity: Number(oldItem.quantity), unitPrice: currentPrice, recoveryAmount: decisionToSave === 'Deduct' ? Number(oldItem.quantity) * currentPrice : 0 },
             remarks: reason
         });
         save();

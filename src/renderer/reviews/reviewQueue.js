@@ -49,7 +49,7 @@ function renderReviewStage1Rows(summaryList) {
     return `
       <tr class="clickable" data-review-stage1-emp="${escapeHtml(emp.employee_code)}">
         <td>${text(emp.employee_code)}</td>
-        <td>${text(emp.employee_name)}</td>
+        <td>${text(emp.authoritative_employee_name || emp.employee_name)}</td>
         <td>${text(emp.current_unit)}</td>
         <td>${text(emp.payroll_month)}</td>
         <td>${text(emp.pending_item_count)}</td>
@@ -63,6 +63,16 @@ function renderReviewStage1Rows(summaryList) {
 // NEW UX REQUIREMENT: Dedicated Review Dialog Logic
 // ---------------------------------------------------------
 
+function reviewDistributionPeriod(record) {
+    const label = String(record?.issue_period_label || '').trim();
+    if (label) return label;
+    const months = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const month = Number(record?.issue_month || 0);
+    const year = Number(record?.issue_year || 0);
+    const monthName = month >= 1 && month <= 12 ? months[month] : '';
+    return [monthName, year || ''].filter(Boolean).join(' ') || 'Period not recorded';
+}
+
 window.openIndividualReviewModal = function(reviewId) {
     const review = (currentStage2Items || []).find(r => String(r.id) === String(reviewId));
     if (!review) return;
@@ -72,39 +82,47 @@ window.openIndividualReviewModal = function(reviewId) {
     const disableAttr = isReadonly ? 'disabled' : '';
 
     document.getElementById("indRevTitle").textContent = isReadonly ? "View Review Decisions" : "Review Excess Transactions";
-    document.getElementById("indRevSubtitle").textContent = `${review.employee_code} - ${review.employee_name} | ${review.item_name}`;
+  document.getElementById("indRevSubtitle").textContent = `${review.employee_code} - ${review.authoritative_employee_name || review.employee_name} | ${review.item_name}`;
 
-    // Section 1: Employee Summary
+    // Section 1: Employee / entitlement-scope summary.
+    const individualHistory = review.history_items || [];
+    const totalIssued = individualHistory.length
+        ? individualHistory.reduce((sum, issue) => sum + Number(issue.quantity || 0), 0)
+        : Number(review.issued_qty || 0);
+    const totalExcess = individualHistory.length
+        ? individualHistory.reduce((sum, issue) => sum + Number(issue.excess_generated || 0), 0)
+        : Number(review.excess_qty || 0);
     document.getElementById("indRevSummary").innerHTML = `
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Issued</span>
-            <strong style="display: block; font-size: 20px; margin-top: 4px;">${Number(review.issued_qty || 0)}</strong>
+            <span style="color: var(--muted); font-size: 12px;">Total Issued in Entitlement Scope</span>
+            <strong style="display: block; font-size: 20px; margin-top: 4px;">${totalIssued}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Allowed</span>
+            <span style="color: var(--muted); font-size: 12px;">Allowed in Entitlement Scope</span>
             <strong style="display: block; font-size: 20px; margin-top: 4px;">${review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy'}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Excess</span>
-            <strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${Number(review.excess_qty || 0)}</strong>
+            <span style="color: var(--muted); font-size: 12px;">Total Excess in Entitlement Scope</span>
+            <strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${totalExcess}</strong>
         </article>
     `;
 
     // Section 2: Past Two Year History
-    const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const historyHtml = (review.history_items || []).map(hist => {
-      const monthStr = hist.issue_month ? monthNames[Number(hist.issue_month)] : '-';
+      const consumed = Number(hist.entitlement_consumed || 0);
+      const excess = Number(hist.excess_generated || 0);
       return `
         <tr style="background: #111821;">
-            <td style="padding: 10px; border: 1px solid var(--line);">${hist.issue_date ? hist.issue_date.split('T')[0] : '-'}</td>
+            <td style="padding: 10px; border: 1px solid var(--line);">${escapeHtml(reviewDistributionPeriod(hist))}</td>
             <td style="padding: 10px; border: 1px solid var(--line);"><strong>${Number(hist.quantity)}</strong></td>
             <td style="padding: 10px; border: 1px solid var(--line);">${escapeHtml(hist.unit || '-')}</td>
-            <td style="padding: 10px; border: 1px solid var(--line);">${hist.issue_year || '-'} ${monthStr}</td>
+            <td style="padding: 10px; border: 1px solid var(--line);">${consumed}</td>
+            <td style="padding: 10px; border: 1px solid var(--line);">${excess}</td>
             <td style="padding: 10px; border: 1px solid var(--line); color: var(--muted);">${escapeHtml(hist.remarks || '-')}</td>
         </tr>
       `;
     }).join('');
-    document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="5" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No history found.</td></tr>';
+    document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="6" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No history found.</td></tr>';
 
     // Section 3: Individual Excess Transaction Review
     if ((review.child_items || []).length === 0) {
@@ -117,18 +135,28 @@ window.openIndividualReviewModal = function(reviewId) {
     } else {
         const issuesHtml = (review.child_items || []).map((child) => {
             const action = child.decision || 'Pending';
-            const monthStr = child.issue_month ? monthNames[Number(child.issue_month)] : '-';
+            const period = reviewDistributionPeriod(child);
+            const hasSourceIssue = child.uniform_issue_id !== null && child.uniform_issue_id !== undefined && child.issued_quantity !== null && child.issued_quantity !== undefined;
+            const issuedQuantity = hasSourceIssue ? Number(child.issued_quantity) : 'Not available';
+            const withinQuantity = hasSourceIssue ? Number(child.entitlement_consumed || 0) : 'Not available';
+            const originalExcess = hasSourceIssue && child.issue_excess_quantity !== null && child.issue_excess_quantity !== undefined
+                ? Number(child.issue_excess_quantity) : 'Not available';
             
             return `
                 <div class="panel flush" style="margin-bottom: 16px;">
                     <div style="padding: 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; background: #131922;">
-                        <span style="font-weight: bold; font-size: 14px; color: var(--ink);">${escapeHtml(review.unit || 'Unknown Unit')} — ${escapeHtml(review.item_name || 'Item')}</span>
-                        <span style="color: var(--muted); font-size: 13px;">${child.issue_date ? child.issue_date.split('T')[0] : '-'}</span>
+                        <span style="font-weight: bold; font-size: 14px; color: var(--ink);">${escapeHtml(child.issue_unit || review.unit || 'Unknown Unit')} — ${escapeHtml(review.item_name || 'Item')}</span>
+                        <span style="color: var(--muted); font-size: 13px;">${escapeHtml(period)}</span>
                     </div>
                     <div style="padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; background: var(--panel);">
-                        <div><span style="color: var(--muted);">Excess Quantity:</span> <strong>${Number(child.quantity)}</strong></div>
-                        ${child.issue_year ? `<div><span style="color: var(--muted);">Financial Year:</span> ${child.issue_year}</div>` : ''}
-                        ${child.issue_month ? `<div><span style="color: var(--muted);">Distribution Month:</span> ${monthStr}</div>` : ''}
+                        <div><span style="color: var(--muted);">Issued in this distribution:</span> <strong>${issuedQuantity}</strong></div>
+                        <div><span style="color: var(--muted);">Within entitlement:</span> <strong>${withinQuantity}</strong></div>
+                        <div><span style="color: var(--muted);">Original excess:</span> <strong class="text-amber">${originalExcess}</strong></div>
+                        <div><span style="color: var(--muted);">Excess assigned to this decision:</span> <strong>${Number(child.quantity)}</strong></div>
+                        <div><span style="color: var(--muted);">Previously deducted:</span> <strong class="text-red">${Number(child.deducted_quantity || 0)}</strong></div>
+                        <div><span style="color: var(--muted);">Previously waived:</span> <strong class="text-green">${Number(child.waived_quantity || 0)}</strong></div>
+                        <div><span style="color: var(--muted);">Currently held:</span> <strong class="text-blue">${Number(child.held_quantity || 0)}</strong></div>
+                        <div><span style="color: var(--muted);">Remaining undecided:</span> <strong class="text-amber">${Number(child.remaining_quantity || 0)}</strong></div>
                         ${child.issue_remarks ? `<div style="grid-column: 1 / -1;"><span style="color: var(--muted);">Original Remarks:</span> ${escapeHtml(child.issue_remarks)}</div>` : ''}
                     </div>
                     <div style="padding: 16px; border-top: 1px solid var(--line); background: #0f141b;">
@@ -251,45 +279,50 @@ window.openItemReviewModal = function(...reviewIds) {
 
     pendingReviewDecision = { reviews, reviewIds: requestedIds, target: target || null };
     const firstReview = reviews[0];
+    const historyItems = [...new Map(reviews.flatMap((review) => review.history_items || []).map((hist) => [String(hist.id), hist])).values()];
     const uniqueScopes = new Map();
     reviews.forEach((review) => {
         const key = review.calculation_scope_key || `${String(review.item_name || '').toLowerCase()}|${review.financial_year || review.issue_year || ''}|${String(review.unit || '').toLowerCase()}`;
         if (!uniqueScopes.has(key)) uniqueScopes.set(key, review);
     });
     const scopedReviews = [...uniqueScopes.values()];
-    const issuedQty = scopedReviews.reduce((sum, review) => sum + Number(review.issued_qty || 0), 0);
+    const issuedQty = historyItems.length
+        ? historyItems.reduce((sum, issue) => sum + Number(issue.quantity || 0), 0)
+        : scopedReviews.reduce((sum, review) => sum + Number(review.issued_qty || 0), 0);
     const allowedQty = scopedReviews.some((review) => review.allowed_qty === null) ? 'No Policy' : scopedReviews.reduce((sum, review) => sum + Number(review.allowed_qty || 0), 0);
-    const excessQty = reviews.reduce((sum, review) => sum + Number(review.excess_qty || 0), 0);
+    const excessQty = historyItems.length
+        ? historyItems.reduce((sum, issue) => sum + Number(issue.excess_generated || 0), 0)
+        : reviews.reduce((sum, review) => sum + Number(review.excess_qty || 0), 0);
 
     document.getElementById("indRevTitle").textContent = "Review Excess Transactions";
     document.getElementById("indRevSubtitle").textContent = `${firstReview.employee_code} - ${firstReview.employee_name} | ${firstReview.item_name}`;
     document.getElementById("indRevSummary").innerHTML = `
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Allowed</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Excess</span><strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${excessQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued in Entitlement Scope</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Allowed in Entitlement Scope</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Excess in Entitlement Scope</span><strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${excessQty}</strong></article>
     `;
     
-    const monthNames = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const historyItems = [...new Map(reviews.flatMap((review) => review.history_items || []).map((hist) => [String(hist.id), hist])).values()];
     const historyTitle = document.getElementById("indRevHistoryTitle");
     if (historyTitle) {
         const years = [...new Set(reviews.map((review) => Number(review.financial_year)).filter(Number.isInteger))].sort((a, b) => a - b);
         historyTitle.textContent = years.length ? `Distribution History — FY ${years.map((year) => `${year}–${String(year + 1).slice(-2)}`).join(', FY ')}` : 'Distribution History';
     }
     const historyHtml = historyItems.map(hist => {
-        const monthStr = hist.issue_month ? monthNames[Number(hist.issue_month)] : '-';
+        const consumed = Number(hist.entitlement_consumed || 0);
+        const issueExcess = Number(hist.excess_generated || 0);
         return `
             <tr style="background: #111821;">
-                <td style="padding: 10px; border: 1px solid var(--line);">${hist.issue_date ? hist.issue_date.split('T')[0] : '-'}</td>
+                <td style="padding: 10px; border: 1px solid var(--line);">${escapeHtml(reviewDistributionPeriod(hist))}</td>
                 <td style="padding: 10px; border: 1px solid var(--line);"><strong>${Number(hist.quantity)}</strong></td>
                 <td style="padding: 10px; border: 1px solid var(--line);">${escapeHtml(hist.unit || '-')}</td>
-                <td style="padding: 10px; border: 1px solid var(--line);">${hist.issue_year || '-'} ${monthStr}</td>
+                <td style="padding: 10px; border: 1px solid var(--line);">${consumed}</td>
+                <td style="padding: 10px; border: 1px solid var(--line);">${issueExcess}</td>
                 <td style="padding: 10px; border: 1px solid var(--line); color: var(--muted);">${escapeHtml(hist.remarks || '-')}</td>
             </tr>
         `;
     }).join('');
     
-    document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="5" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No distribution history found for this calculation scope.</td></tr>';
+    document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="6" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No distribution history found for this calculation scope.</td></tr>';
 
     document.getElementById("indRevTransactions").innerHTML = reviews.map((review) => {
         const unitName = review.unit || 'Unknown Unit';
@@ -297,12 +330,33 @@ window.openItemReviewModal = function(...reviewIds) {
         const issued = Number(review.issued_qty || 0);
         const allowed = review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy';
         const excess = Number(review.excess_qty || 0);
-        const distributionDates = [...new Set((review.child_items || []).map((child) => child.issue_date).filter(Boolean).map((date) => String(date).split('T')[0]))];
+        const transactionCount = (review.child_items || []).length;
         const previouslyDeducted = Number(review.sum_deduct || 0);
         const previouslyWaived = Number(review.sum_waive || 0);
         const previouslyHeld = target ? 0 : Number(review.sum_hold || 0);
         const wasHeld = (review.child_items || []).some((child) => child.previously_held && Number(child.remaining_quantity || 0) > 0);
         const remainingQty = Math.max(0, Number(review.remaining_qty ?? (excess - previouslyDeducted - previouslyWaived - previouslyHeld)));
+        const transactionDetails = (review.child_items || []).map((child) => {
+            const hasSourceIssue = child.uniform_issue_id !== null && child.uniform_issue_id !== undefined && child.issued_quantity !== null && child.issued_quantity !== undefined;
+            const sourceIssued = hasSourceIssue ? Number(child.issued_quantity) : 'Not available';
+            const sourceWithin = hasSourceIssue ? Number(child.entitlement_consumed || 0) : 'Not available';
+            const sourceExcess = hasSourceIssue && child.issue_excess_quantity !== null && child.issue_excess_quantity !== undefined
+                ? Number(child.issue_excess_quantity) : 'Not available';
+            return `
+            <div style="padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.02);">
+                <strong>${escapeHtml(reviewDistributionPeriod(child))} · ${escapeHtml(child.issue_unit || unitName)}</strong>
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; color:var(--muted); font-size:12px;">
+                    <span>Issued in this distribution: <strong>${sourceIssued}</strong></span>
+                    <span>Within entitlement: <strong>${sourceWithin}</strong></span>
+                    <span>Original excess: <strong>${sourceExcess}</strong></span>
+                    <span>Excess assigned here: <strong>${Number(child.quantity || 0)}</strong></span>
+                    <span>Deducted: <strong>${Number(child.deducted_quantity || 0)}</strong></span>
+                    <span>Waived: <strong>${Number(child.waived_quantity || 0)}</strong></span>
+                    <span>Held: <strong>${Number(child.held_quantity || 0)}</strong></span>
+                    <span>Remaining undecided: <strong>${Number(child.remaining_quantity || 0)}</strong></span>
+                </div>
+            </div>`;
+        }).join('');
 
         const quickActions = remainingQty === 1
             ? `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct</button>
@@ -317,13 +371,14 @@ window.openItemReviewModal = function(...reviewIds) {
             <div class="panel flush" style="margin-bottom: 16px;">
                 <div style="padding: 16px; border-bottom: 1px solid var(--line); background: #131922; display: flex; justify-content: space-between; align-items: center;">
                     <span style="font-weight: bold; font-size: 15px; color: var(--ink);">${target || wasHeld ? 'Previously Held — Review Required · ' : ''}${escapeHtml(unitName)} — ${escapeHtml(itemName)}</span>
-                    ${distributionDates.length ? `<span style="color: var(--muted); font-size: 12px;">Distribution${distributionDates.length > 1 ? ' dates' : ' date'}: ${escapeHtml(distributionDates.join(', '))}</span>` : ''}
+                    <span style="color: var(--muted); font-size: 12px;">${transactionCount} excess transaction(s) in this review group</span>
                 </div>
                 <div style="padding: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; font-size: 13px; background: var(--panel);">
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Issued Quantity</span><strong style="font-size: 16px;">${issued}</strong></div>
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Allowed Quantity</span><strong style="font-size: 16px;">${allowed}</strong></div>
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Original Excess Quantity</span><strong class="text-amber" style="font-size: 16px;">${excess}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Total issued in entitlement scope</span><strong style="font-size: 16px;">${issued}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Allowed in entitlement scope</span><strong style="font-size: 16px;">${allowed}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Excess in this review group</span><strong class="text-amber" style="font-size: 16px;">${excess}</strong></div>
                 </div>
+                ${transactionDetails ? `<div style="padding:0 16px 14px; display:grid; gap:8px; background:var(--panel);"><strong style="font-size:12px; color:var(--muted);">Individual distribution quantities</strong>${transactionDetails}</div>` : ''}
                 <div style="padding: 16px; border-top: 1px solid var(--line); background: #0f141b;">
                     <div style="display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 14px;">
                         <span>Previously deducted: <strong class="text-red">${previouslyDeducted}</strong></span>
@@ -773,7 +828,7 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
             ${escapeHtml(row.item_name)}
           </h4>
           <div style="font-size: 13px; line-height: 1.8; flex-grow: 1;">
-            <div><span style="color: var(--muted);">Employee:</span> <strong>${escapeHtml(row.employee_name)}</strong> <span style="color: var(--muted);">(${escapeHtml(row.employee_code)})</span></div>
+            <div><span style="color: var(--muted);">Employee:</span> <strong>${escapeHtml(row.authoritative_employee_name || row.employee_name)}</strong> <span style="color: var(--muted);">(${escapeHtml(row.employee_code)})</span>${row.authoritative_employee_name && row.employee_name && row.authoritative_employee_name !== row.employee_name ? ` <small class="muted">Recorded name: ${escapeHtml(row.employee_name)}</small>` : ''}</div>
             <div><span style="color: var(--muted);">Unit:</span> ${escapeHtml(row.units)}</div>
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 16px 0; padding: 16px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); background: #111821; border-radius: 6px;">
               <div style="text-align: center;"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Issued</small><strong style="font-size: 16px;">${Number(row.issued_qty || 0)}</strong></div>
@@ -974,15 +1029,16 @@ window.renderCorrectionCentre = function() {
             <td>${r.issue_month ? monthNames[Number(r.issue_month)] : '-'}</td>
             <td>${text(r.issue_year || '-')}</td>
             <td><span class="badge ${r.record_type}">${text(r.record_type)}</span></td>
+            <td class="${Number(r.amount || 0) > 0 ? 'text-red' : ''}">${formatCompactMoney(r.amount || 0)}</td>
             <td>${r.reviewed_at ? r.reviewed_at.split('T')[0] : '-'}</td>
             <td class="reason">${text(r.remarks)}</td>
             <td>
                 <div class="row-actions">
-                    <button class="primary" data-correct-item="${r.id}">Correct</button>
+                    ${Number(r.is_corrected || 0) ? '<button type="button" class="secondary" disabled>Corrected · Locked</button>' : `<button class="primary" data-correct-item="${r.id}">Correct</button>`}
                 </div>
             </td>
         </tr>
-    `).join('') || `<tr><td colspan="10" class="empty">No correctable decisions found.</td></tr>`;
+    `).join('') || `<tr><td colspan="11" class="empty">No correctable decisions found.</td></tr>`;
 
     const tbody = document.getElementById("correctionRows");
     if (tbody) tbody.innerHTML = html;
@@ -1005,6 +1061,14 @@ window.renderCorrectionHistory = function() {
         const dateObj = r.created_at ? new Date(r.created_at) : null;
         const dateStr = dateObj ? dateObj.toISOString().split('T')[0] : '-';
         const timeStr = dateObj ? dateObj.toLocaleTimeString() : '-';
+        let amountAudit = '';
+        try {
+            const oldValues = JSON.parse(r.audit_old_value || 'null');
+            const newValues = JSON.parse(r.audit_new_value || 'null');
+            if (oldValues && newValues && Number.isFinite(Number(oldValues.unitPrice)) && Number.isFinite(Number(newValues.unitPrice))) {
+                amountAudit = `<br><small>Price: ₹${Number(oldValues.unitPrice).toFixed(2)} → ₹${Number(newValues.unitPrice).toFixed(2)}; Recovery: ₹${Number(oldValues.recoveryAmount || 0).toFixed(2)} → ₹${Number(newValues.recoveryAmount || 0).toFixed(2)}</small>`;
+            }
+        } catch (_) {}
 
         return `
         <tr>
@@ -1016,7 +1080,7 @@ window.renderCorrectionHistory = function() {
             <td>${text(r.issue_year || '-')}</td>
             <td><span class="badge ${r.old_decision}">${text(r.old_decision)}</span></td>
             <td><span class="badge ${r.new_decision}">${text(r.new_decision)}</span></td>
-            <td class="reason">${text(r.reason)}${r.old_quantity !== null && r.old_quantity !== undefined ? `<br><small>Quantity: ${Number(r.old_quantity)} → ${Number(r.new_quantity || 0)}</small>` : ''}</td>
+            <td class="reason">${text(r.reason)}${r.old_quantity !== null && r.old_quantity !== undefined ? `<br><small>Quantity: ${Number(r.old_quantity)} → ${Number(r.new_quantity || 0)}</small>` : ''}${amountAudit}</td>
             <td>${dateStr}</td>
             <td>${timeStr}</td>
         </tr>
@@ -1076,6 +1140,8 @@ document.addEventListener("click", (e) => {
             document.getElementById("corrItemId").value = record.id;
             document.getElementById("corrCurrentDecision").textContent = record.record_type;
             document.getElementById("corrNewDecision").value = "";
+            const pendingOption = document.querySelector('#corrNewDecision option[value="Pending"]');
+            if (pendingOption) pendingOption.hidden = String(record.allocation_decision || record.record_type) === 'Hold';
             document.getElementById("corrReason").value = "";
             document.getElementById("correctionModal").classList.add("show");
         }

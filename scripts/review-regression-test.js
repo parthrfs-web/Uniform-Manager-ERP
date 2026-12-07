@@ -244,10 +244,18 @@ async function main() {
   if (!state.correctionCentreRecords.some((row) => row.allocation_decision === "Waive" && row.employee_code === "R001" && Number(row.quantity) === 1)) throw new Error("Correction Centre did not retain the waived allocation.");
   const holdAllocation = state.correctionCentreRecords.find((row) => row.employee_code === "R002" && row.allocation_decision === "Hold");
   if (!holdAllocation) throw new Error("Three-way allocation did not appear in the Correction Centre.");
+  const heldBeforePendingAttempt = db.getReviewQueueStage2("R002").flatMap((row) => row.child_items).find((row) => Number(row.id) === Number(holdAllocation.item_id));
+  for (const pendingDecision of ["Pending", "No Action"]) {
+    let heldRevertRejected = false;
+    try { db.correctDecision({ itemId: holdAllocation.id, newDecision: pendingDecision, reason: "Must use Held Records", correctedBy: "Regression Test" }); }
+    catch (error) { heldRevertRejected = /Held Records/.test(error.message); }
+    if (!heldRevertRejected) throw new Error(`Correction Centre allowed a held quantity to move to ${pendingDecision}.`);
+  }
+  const heldAfterPendingAttempt = db.getReviewQueueStage2("R002").flatMap((row) => row.child_items).find((row) => Number(row.id) === Number(holdAllocation.item_id));
+  if (Number(heldAfterPendingAttempt.held_quantity) !== Number(heldBeforePendingAttempt.held_quantity) || Number(heldAfterPendingAttempt.deducted_quantity) !== Number(heldBeforePendingAttempt.deducted_quantity) || Number(heldAfterPendingAttempt.waived_quantity) !== Number(heldBeforePendingAttempt.waived_quantity)) throw new Error("A rejected held-quantity revert changed its decision quantities.");
   state = db.correctDecision({ itemId: holdAllocation.id, newDecision: "Waive", reason: "Regression correction", correctedBy: "Regression Test" });
   state = db.getState();
   if (!state.correctionHistory.some((row) => row.old_decision === "Hold" && row.new_decision === "Waive")) throw new Error("Correction History did not preserve the allocation correction.");
-
   const shirtBefore = state.reviews.find((row) => row.employee_code === "R001" && row.item_name === "Shirt" && row.unit === "AMNS-PORT");
   if (!shirtBefore || Number(shirtBefore.excess_qty) !== 2) throw new Error("Shirt fixture did not start with expected excess.");
   db.upsertAnnualPolicy({ item_name: "Shirt", financial_year: 2025, allowed_quantity: 1 });
@@ -267,6 +275,65 @@ async function main() {
   if (!persistedHoldResolution || Number(persistedHoldResolution.sum_hold) !== 0 || Number(persistedHoldResolution.sum_deduct) !== 2 || Number(persistedHoldResolution.sum_waive) !== 2 || persistedHoldResolution.status !== "Completed") throw new Error("Hold resolution did not persist after reopening the database.");
   if (state.reviews.find((row) => row.id === selected.id)?.status !== "Completed") throw new Error("Saved decision did not persist after reopening the database.");
   if (state.reviewDecisions.filter((row) => row.review_id === selected.id && row.is_active).length !== 1) throw new Error("Review decision was duplicated.");
+
+  // A finalized zero-price amount remains historical until an explicit Correction Centre action.
+  const priceDbDir = fs.mkdtempSync(path.join(os.tmpdir(), "uniform-correction-price-"));
+  const priceDb = await createDatabase(priceDbDir);
+  const priceWorkbookPath = path.join(priceDbDir, "price-correction.xlsx");
+  const priceWorkbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(priceWorkbook, XLSX.utils.aoa_to_sheet([
+    ["Emp Code", "Name", "Father Name", "Unit", "Godown", "Month", "Jacket"],
+    ["P001", "Correction Price", "Father", "PRICE-TEST", "Store", "Jan 2026", 2],
+    ["P002", "Unrelated Payroll", "Father", "PRICE-TEST", "Store", "Jan 2026", 1],
+  ]), "DISTRIBUTION");
+  XLSX.writeFile(priceWorkbook, priceWorkbookPath);
+  importWorkbook(priceWorkbookPath, priceDb);
+  priceDb.upsertPolicy({ unit: "PRICE-TEST", item_name: "Jacket", yearly_entitlement: 0, item_cost: 0 });
+  priceDb.upsertAnnualPolicy({ item_name: "Jacket", financial_year: 2025, allowed_quantity: 0 });
+  priceDb.upsertAnnualPolicy({ item_name: "Jacket", financial_year: 2026, allowed_quantity: 0 });
+  priceDb.recalculateReviews();
+  for (const code of ["P001", "P002"]) {
+    const review = priceDb.getReviewQueueStage2(code).find((row) => row.item_name === "Jacket");
+    if (!review) throw new Error(`Missing zero-price correction fixture ${code}.`);
+    priceDb.updateReview({ id: review.id, status: "Completed", approved_by: "Regression Test", reason: "Initial zero-price review", quantity_decisions: code === "P001" ? { deduct: 1, waive: 1, hold: 0 } : { deduct: 1, waive: 0, hold: 0 } });
+  }
+  let priceState = priceDb.getState();
+  const correctedReview = priceState.reviews.find((row) => row.employee_code === "P001" && row.item_name === "Jacket");
+  const unrelatedReview = priceState.reviews.find((row) => row.employee_code === "P002" && row.item_name === "Jacket");
+  const unrelatedDeductionBefore = priceState.salaryDeductions.find((row) => row.review_id === unrelatedReview.id && row.is_active);
+  if (Number(priceState.salaryDeductions.find((row) => row.review_id === correctedReview.id && row.is_active)?.amount) !== 0) throw new Error("Initial zero-price review did not preserve its zero recovery snapshot.");
+  priceDb.upsertPolicy({ unit: "PRICE-TEST", item_name: "Jacket", yearly_entitlement: 0, item_cost: 125 });
+  priceState = priceDb.getState();
+  if (Number(priceState.salaryDeductions.find((row) => row.review_id === correctedReview.id && row.is_active)?.amount) !== 0) throw new Error("Changing the master price modified an already-finalized recovery amount.");
+  const waiveAllocation = priceState.correctionCentreRecords.find((row) => row.employee_code === "P001" && row.allocation_decision === "Waive");
+  if (!waiveAllocation) throw new Error("Zero-price waived allocation was not available in Correction Centre.");
+  if (Number(waiveAllocation.amount) !== 0) throw new Error("Correction Centre did not preserve a zero amount for the waived allocation.");
+  priceDb.correctDecision({ itemId: waiveAllocation.id, newDecision: "Deduct", reason: "Correct allocation at current price", correctedBy: "Regression Test" });
+  priceState = priceDb.getState();
+  const correctedDeduction = priceState.salaryDeductions.find((row) => row.review_id === correctedReview.id && row.is_active);
+  if (!correctedDeduction || Number(correctedDeduction.amount) !== 250) throw new Error("Correction Centre did not recalculate all deducted quantity at the current item price.");
+  const correctedCentreRow = priceState.correctionCentreRecords.find((row) => row.employee_code === "P001" && row.allocation_decision === "Deduct");
+  if (!correctedCentreRow || Number(correctedCentreRow.quantity) !== 2 || Number(correctedCentreRow.amount) !== 250 || Number(correctedCentreRow.is_corrected) !== 1) throw new Error(`Correction Centre amount did not use the corrected deduction quantity and persisted payroll amount: ${JSON.stringify(correctedCentreRow)}.`);
+  if (Number(priceState.reviews.find((row) => row.id === correctedReview.id)?.item_cost) !== 125) throw new Error("Corrected review record did not refresh its stored item price.");
+  const correctedPayrollRow = priceState.livePayrollRecords.find((row) => row.employee_code === "P001" && row.item_name === "Jacket" && row.record_type === "Deduct");
+  if (!correctedPayrollRow || Number(correctedPayrollRow.amount) !== 250 || Number(correctedPayrollRow.rate) !== 125) throw new Error("Live payroll report did not reflect the corrected price and recovery amount.");
+  const unrelatedDeductionAfter = priceState.salaryDeductions.find((row) => row.review_id === unrelatedReview.id && row.is_active);
+  if (!unrelatedDeductionBefore || !unrelatedDeductionAfter || Number(unrelatedDeductionAfter.id) !== Number(unrelatedDeductionBefore.id) || Number(unrelatedDeductionAfter.amount) !== 0) throw new Error("Correction changed an unrelated finalized payroll deduction.");
+  const priceCorrectionAudit = priceState.audit.find((row) => row.action === "Correction Applied" && String(row.entity_id) === String(waiveAllocation.item_id));
+  if (!priceCorrectionAudit || !String(priceCorrectionAudit.old_value).includes('"unitPrice":0') || !String(priceCorrectionAudit.new_value).includes('"unitPrice":125') || !String(priceCorrectionAudit.new_value).includes('"recoveryAmount":125')) throw new Error("Correction audit did not preserve old and corrected price/amount values.");
+  const correctionHistoryEntry = priceState.correctionHistory.find((row) => row.employee_code === "P001" && row.old_decision === "Waive" && row.new_decision === "Deduct" && Number(row.old_quantity) === 1 && Number(row.new_quantity) === 1);
+  if (!correctionHistoryEntry) throw new Error("Correction History did not preserve the quantity decision trail.");
+  if (!String(correctionHistoryEntry.audit_old_value).includes('"unitPrice":0') || !String(correctionHistoryEntry.audit_new_value).includes('"unitPrice":125')) throw new Error("Correction History did not expose its before/after price audit details.");
+  let invalidAmountCorrectionRejected = false;
+  try { priceDb.correctDecision({ itemId: correctedCentreRow.id, newDecision: "Invalid", reason: "Must not save", correctedBy: "Regression Test" }); }
+  catch (_) { invalidAmountCorrectionRejected = true; }
+  if (!invalidAmountCorrectionRejected || Number(priceDb.getState().salaryDeductions.find((row) => row.review_id === correctedReview.id && row.is_active)?.amount) !== 250) throw new Error("A failed correction changed the persisted amount.");
+  priceDb.save();
+  const reloadedPriceDb = await createDatabase(priceDbDir);
+  const reloadedAmount = reloadedPriceDb.getState().correctionCentreRecords.find((row) => row.employee_code === "P001" && row.allocation_decision === "Deduct");
+  if (!reloadedAmount || Number(reloadedAmount.amount) !== 250) throw new Error("Corrected Correction Centre amount did not persist after reopening the database.");
+  const unrelatedAfterReload = reloadedPriceDb.getState().salaryDeductions.find((row) => row.review_id === unrelatedReview.id && row.is_active);
+  if (!unrelatedAfterReload || Number(unrelatedAfterReload.amount) !== 0) throw new Error("Reopening after correction changed an unrelated payroll record.");
 
   // Recalculation must preserve a finalized child beside another still-pending child.
   const splitBook = XLSX.utils.book_new();
@@ -368,6 +435,11 @@ async function main() {
   const restarted = await createDatabase(monthlyDir);
   const persistedMonthly = restarted.getReviewQueueStage2("H001").find((row) => row.id === dueLater.review_id);
   if (Number(persistedMonthly.remaining_qty) !== 1 || Number(persistedMonthly.sum_waive) !== 0 || persistedMonthly.status !== "Pending") throw new Error("Monthly re-review state did not persist after restart.");
+  const eligibleDeduct = db.getState().correctionCentreRecords.find((row) => row.employee_code === "R001" && row.allocation_decision === "Deduct");
+  if (!eligibleDeduct) throw new Error("Deduct allocation was missing for the pending-revert regression.");
+  db.correctDecision({ itemId: eligibleDeduct.id, newDecision: "Pending", reason: "Eligible Deduct revert", correctedBy: "Regression Test" });
+  const revertedDeduct = db.getReviewQueueStage2("R001").flatMap((row) => row.child_items).find((row) => Number(row.id) === Number(eligibleDeduct.item_id));
+  if (Number(revertedDeduct.deducted_quantity) !== 0 || Number(revertedDeduct.remaining_quantity) <= 0) throw new Error("An eligible Deduct allocation could not be reverted to Pending.");
   console.log("Review regression tests passed (validation, mixed allocations, scoped units, payroll/waiver/correction reporting, recalculation, persistence, legacy migration, early hold review, Hold Again, monthly reopen idempotence).");
 }
 

@@ -2,6 +2,7 @@ const fs = require('fs');
 const { parseCandidate } = require('../import/smart-importer');
 const getMissingAnnualPolicySuggestions = require('./missing-annual-policy-suggestions');
 const { getRecognizedAnnualItems, ensureAnnualPoliciesForRecognizedItems, suppressAnnualPolicy, restoreAnnualPolicy } = require('./annual-policy-sync');
+const { normalizeEntitlementLabel } = require('./entitlement-scope');
 
 module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnoredIssueItemName, classifyReviewReason, extractAmount, generateDeductionPdf }) => ({
     ensureAnnualPoliciesForRecognizedItems() {
@@ -14,12 +15,12 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
       if (!rows.length) throw new Error('Add at least one item quantity to save.');
 
       this.ensureAnnualPoliciesForRecognizedItems();
-      const recognized = new Map(getRecognizedAnnualItems(all, isIgnoredIssueItemName).map((name) => [String(name).trim().toLocaleLowerCase(), name]));
+      const recognized = new Map(getRecognizedAnnualItems(all, isIgnoredIssueItemName).map((name) => [normalizeLabel(name), name]));
       const validated = [];
       const seen = new Set();
       rows.forEach((row, index) => {
         const itemName = String(row?.item_name || '').trim();
-        const itemKey = itemName.toLocaleLowerCase();
+        const itemKey = normalizeLabel(itemName);
         const quantityText = row?.allowed_quantity;
         const quantity = quantityText === '' || quantityText === null || quantityText === undefined ? NaN : Number(quantityText);
         if (!itemKey || !recognized.has(itemKey)) throw new Error(`Row ${index + 1}: select a recognized item from the item master or imported distribution data.`);
@@ -312,13 +313,17 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
       [...sourceNames, ...importedNames].forEach((name) => {
         const clean = String(name || '').trim();
         if (!clean || isIgnoredIssueItemName(clean)) return;
-        const key = clean.toLocaleLowerCase();
+        const key = normalizeEntitlementLabel(clean);
         const previous = canonicalItems.get(key);
         if (!previous || clean.localeCompare(previous, undefined, { sensitivity: 'base' }) < 0) canonicalItems.set(key, clean);
       });
       const items = [...canonicalItems.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      const deletedPrices = new Set(all('SELECT item_name FROM deleted_actual_item_prices').map((row) => normalizeLabel(row.item_name)));
       const before = Number(scalar('SELECT COUNT(*) FROM actual_item_prices') || 0);
-      items.forEach((itemName) => db.run(`INSERT OR IGNORE INTO actual_item_prices (item_name, actual_price, created_at, updated_at) VALUES (?, 0, ?, ?)`, [itemName, now(), now()]));
+      items.forEach((itemName) => {
+        if (deletedPrices.has(normalizeLabel(itemName))) return;
+        db.run(`INSERT OR IGNORE INTO actual_item_prices (item_name, actual_price, created_at, updated_at) VALUES (?, 0, ?, ?)`, [itemName, now(), now()]);
+      });
       const after = Number(scalar('SELECT COUNT(*) FROM actual_item_prices') || 0);
       if (after !== before || historicalImportItemsUpdated) {
         audit('Actual Item Price Defaults Created', `Created ${after - before} default Actual Price row(s).`, {
@@ -328,6 +333,30 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
         save();
       }
       return { items, prices: all('SELECT item_name, actual_price, created_at, updated_at FROM actual_item_prices ORDER BY lower(item_name), item_name') };
+    },
+    deleteActualItemPrice(itemName) {
+      const requestedName = String(itemName || '').trim();
+      if (!requestedName) throw new Error('Select an Actual Price item to delete.');
+      const existing = all('SELECT item_name, actual_price FROM actual_item_prices WHERE lower(trim(item_name)) = lower(trim(?))', [requestedName])[0];
+      if (!existing) throw new Error(`Actual Price for ${requestedName} was not found.`);
+      db.run('BEGIN TRANSACTION');
+      try {
+        db.run(`INSERT INTO deleted_actual_item_prices (item_name, deleted_at) VALUES (?, ?)
+          ON CONFLICT(item_name) DO UPDATE SET deleted_at = excluded.deleted_at`, [existing.item_name, now()]);
+        db.run('DELETE FROM actual_item_prices WHERE lower(trim(item_name)) = lower(trim(?))', [existing.item_name]);
+        if (Number(db.getRowsModified?.() ?? 0) < 1) throw new Error('The Actual Price record could not be deleted.');
+        db.run('COMMIT');
+      } catch (error) {
+        db.run('ROLLBACK');
+        throw error;
+      }
+      audit('Actual Item Price Deleted', `${existing.item_name} (${Number(existing.actual_price)})`, {
+        entityType: 'Actual Item Price', entityId: existing.item_name,
+        oldValue: existing,
+        remarks: 'Only the global Actual Price record was deleted. The recognized item, policies, deduction rates, distribution history, reviews, and payroll data were preserved.',
+      });
+      save();
+      return { deleted: true, item_name: existing.item_name, data: this.getActualPriceData() };
     },
     previewActualItemPrices(rows) {
       if (!Array.isArray(rows)) throw new Error('The price import must contain a list of rows.');
@@ -368,6 +397,7 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
       db.run('BEGIN TRANSACTION');
       try {
         validRows.forEach((row) => {
+          db.run('DELETE FROM deleted_actual_item_prices WHERE lower(trim(item_name)) = lower(trim(?))', [row.item_name]);
           if (row.action === 'Unchanged') { skipped += 1; return; }
           if (row.action === 'Insert') {
             db.run('INSERT INTO actual_item_prices (item_name, actual_price, created_at, updated_at) VALUES (?, ?, ?, ?)', [row.item_name, row.imported_price, now(), now()]);

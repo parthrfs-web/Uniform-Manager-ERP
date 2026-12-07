@@ -21,6 +21,19 @@ function setProgressStatus(status) {
   if (skippedText) skippedText.textContent = value;
 }
 
+let removeProgressListener = null;
+
+function handleProgressEvent(data = {}) {
+  if (data.operationId && progressOperation?.operationId && data.operationId !== progressOperation.operationId) return;
+  if (data.operationTitle || !progressActive) startProgress({
+    title: data.operationTitle || "Processing Request",
+    description: data.operationDescription || "Working with your local application data.",
+    kicker: data.operationKicker || "SYSTEM TASK",
+    immediate: true,
+  });
+  updateProgress(data);
+}
+
 function updateProgress(data = {}) {
   if (data.status) setProgressStatus(data.status);
   const bar = document.getElementById("progressBar");
@@ -30,7 +43,9 @@ function updateProgress(data = {}) {
   const modal = document.getElementById("progressModal");
   const hasProgress = typeof data.progress === "number" && Number.isFinite(data.progress);
   if (bar) {
-    bar.style.width = hasProgress ? `${Math.max(0, Math.min(100, data.progress))}%` : "0%";
+    // Allow the shared CSS indeterminate fill to control the width when no
+    // reliable percentage is available for the current operation.
+    bar.style.width = hasProgress ? `${Math.max(0, Math.min(100, data.progress))}%` : "";
     bar.classList.toggle("indeterminate", !hasProgress);
   }
   if (modal) modal.classList.toggle("has-measured-progress", hasProgress);
@@ -71,7 +86,7 @@ function startProgress(options = {}) {
     progressOperation = config;
     progressStartTime = Date.now();
     const bar = document.getElementById("progressBar");
-    if (bar) { bar.style.width = "0%"; bar.classList.add("indeterminate"); }
+    if (bar) { bar.style.width = ""; bar.classList.add("indeterminate"); }
     const percent = document.getElementById("progressPercent");
     if (percent) percent.textContent = "In progress";
     const meter = document.getElementById("processingMeter");
@@ -92,6 +107,9 @@ function startProgress(options = {}) {
       if (timeEl) timeEl.textContent = elapsed;
       if (topTimeEl) topTimeEl.textContent = elapsed;
     }, 1000);
+    if (typeof window.uniformManager?.onImportProgress === "function") {
+      removeProgressListener = window.uniformManager.onImportProgress(handleProgressEvent);
+    }
   } else {
     progressOperation = { ...progressOperation, ...config };
   }
@@ -117,6 +135,13 @@ function startProgress(options = {}) {
   }
 }
 
+function failProgress(message) {
+  setProgressStatus(message || "Import failed. You can try again.");
+  const percent = document.getElementById("progressPercent");
+  if (percent) percent.textContent = "Failed";
+  document.getElementById("progressBar")?.classList.remove("indeterminate");
+}
+
 function skipProgressAnimation() {
   if (!progressActive) return;
   progressSkipped = true;
@@ -129,6 +154,8 @@ function skipProgressAnimation() {
 }
 
 function stopProgress() {
+  if (removeProgressListener) removeProgressListener();
+  removeProgressListener = null;
   if (progressShowTimer) clearTimeout(progressShowTimer);
   progressShowTimer = null;
   if (progressTimer) clearInterval(progressTimer);
@@ -143,6 +170,11 @@ function stopProgress() {
 }
 
 document.getElementById("skipProgressAnimation")?.addEventListener("click", skipProgressAnimation);
+
+window.addEventListener("beforeunload", () => {
+  if (removeProgressListener) removeProgressListener();
+  removeProgressListener = null;
+});
 
 function showImportError(message) {
   const panel = document.getElementById("importError");

@@ -37,7 +37,11 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           policy,
         ])
       );
-      const annualPolicyByItemYear = new Map(annualPolicies.filter((policy) => String(policy.status || "Active").trim().toLowerCase() === "active").map((policy) => [`${normalizeLabel(policy.item_name)}|${Number(policy.financial_year)}`, policy]));
+      // Include auto-created zero policies: they are persisted allowances, not
+      // missing-policy suggestions. Match the authoritative review evaluator.
+      const annualPolicyByItemYear = new Map(annualPolicies
+        .filter((policy) => ["active", "unconfigured"].includes(String(policy.status || "Active").trim().toLowerCase()))
+        .map((policy) => [`${normalizeLabel(policy.item_name)}|${Number(policy.financial_year)}`, policy]));
       
       const itemOrder = new Map();
       issueRows.forEach((row) => {
@@ -167,7 +171,12 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
         FROM review_queue_items
         WHERE COALESCE(is_active, 1) = 1
       `)[0] || { pending_quantity: 0, deducted_quantity: 0, waived_quantity: 0, held_quantity: 0 };
-      const distributionRows = [...matrixByEmployee.values()]
+      const employeeNamesByCode = new Map(all('SELECT employee_code, employee_name FROM employees')
+        .map((employee) => [String(employee.employee_code || '').trim().toUpperCase(), employee.employee_name]));
+      const distributionRows = [...matrixByEmployee.values()].map((row) => ({
+        ...row,
+        authoritative_employee_name: employeeNamesByCode.get(String(row.employee_code || '').trim().toUpperCase()) || row.employee_name,
+      }))
         .sort((a, b) =>
           Number(b.sort_year || 0) - Number(a.sort_year || 0) ||
           Number(b.sort_month || 0) - Number(a.sort_month || 0) ||
@@ -222,7 +231,17 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
       `);
 
       const correctionCentreRecords = all(`
-        WITH allocation_rows AS (
+        WITH active_deductions AS (
+          SELECT d.review_id, d.amount
+          FROM salary_deductions d
+          JOIN (SELECT review_id, MAX(id) AS id FROM salary_deductions WHERE COALESCE(is_active, 1) = 1 GROUP BY review_id) latest
+            ON latest.id = d.id
+        ), deducted_totals AS (
+          SELECT review_queue_id, SUM(deducted_quantity) AS quantity
+          FROM review_queue_items
+          WHERE COALESCE(is_active, 1) = 1
+          GROUP BY review_queue_id
+        ), allocation_rows AS (
           SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, is_corrected, is_active,
                  deducted_quantity AS quantity, 'Deduct' AS decision FROM review_queue_items WHERE deducted_quantity > 0 AND COALESCE(is_active, 1) = 1
           UNION ALL SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, is_corrected, is_active,
@@ -240,16 +259,24 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           COALESCE(MAX(rq.unit), MAX(e.unit), '') AS unit,
           rqi.item_name,
           SUM(rqi.quantity) AS quantity,
+          CASE WHEN rqi.decision = 'Deduct' THEN
+            CASE WHEN MAX(sd.amount) IS NOT NULL AND MAX(dt.quantity) > 0
+              THEN SUM(rqi.quantity) * MAX(sd.amount) / MAX(dt.quantity)
+              ELSE SUM(rqi.quantity * COALESCE(up.item_cost, rq.item_cost, 0)) END
+            ELSE 0 END AS amount,
           MAX(rq.issue_month) AS issue_month,
           MAX(rq.issue_year) AS issue_year,
           MAX(rqi.reviewed_at) AS reviewed_at,
-          COALESCE(MAX(rqi.remarks), MAX(rq.remarks), '') AS remarks
+          COALESCE(MAX(rqi.remarks), MAX(rq.remarks), '') AS remarks,
+          MAX(rqi.is_corrected) AS is_corrected
         FROM allocation_rows rqi
         JOIN review_queue rq ON rq.id = rqi.review_queue_id
         LEFT JOIN employees e ON e.employee_code = rqi.employee_code
+        LEFT JOIN unit_policies up ON lower(up.unit) = lower(COALESCE(rq.unit, e.unit, '')) AND lower(up.item_name) = lower(rqi.item_name)
+        LEFT JOIN active_deductions sd ON sd.review_id = rq.id
+        LEFT JOIN deducted_totals dt ON dt.review_queue_id = rq.id
         WHERE rqi.decision IN ('Deduct', 'Waive', 'Hold') 
           AND COALESCE(rqi.is_active, 1) = 1
-          AND COALESCE(rqi.is_corrected, 0) = 0
         GROUP BY rq.id, rqi.id, rqi.decision, rqi.item_name, rqi.employee_code
         ORDER BY MAX(COALESCE(rqi.reviewed_at, rq.decided_at, rq.created_at)) DESC, MIN(rqi.id) DESC
       `);
@@ -269,17 +296,25 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           c.new_quantity,
           c.reason,
           c.created_at,
-          c.corrected_by
+          c.corrected_by,
+          correction_audit.old_value AS audit_old_value,
+          correction_audit.new_value AS audit_new_value
         FROM corrections c
         JOIN review_queue_items rqi ON rqi.id = c.review_queue_item_id
         JOIN review_queue rq ON rq.id = rqi.review_queue_id
         LEFT JOIN employees e ON e.employee_code = rqi.employee_code
+        LEFT JOIN audit_log correction_audit
+          ON correction_audit.action = 'Correction Applied'
+          AND correction_audit.entity_type = 'Correction'
+          AND correction_audit.entity_id = CAST(rqi.id AS TEXT)
         ORDER BY c.created_at DESC, c.id DESC
       `);
 
       return {
         dbPath,
         employees: all("SELECT * FROM employees ORDER BY updated_at DESC"),
+        employeeCodeAliases: all(`SELECT a.alias_code, e.employee_code, e.id AS employee_id
+          FROM employee_code_aliases a JOIN employees e ON e.id = a.employee_id ORDER BY a.id`),
         policies,
         annualPolicies,
         entitlementOptions: {

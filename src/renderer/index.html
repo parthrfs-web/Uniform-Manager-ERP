@@ -330,7 +330,7 @@
           <div class="panel flush">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Payroll Month</th><th>Pending Items</th><th>Total Pending Amount</th></tr></thead>
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Distribution Period</th><th>Pending Items</th><th>Total Pending Amount</th></tr></thead>
                 <tbody id="reviewStage1Rows"></tbody>
               </table>
             </div>
@@ -354,7 +354,7 @@
                 <article><span>Employee Code</span><strong id="stg2Code">-</strong></article>
                 <article><span>Employee Name</span><strong id="stg2Name">-</strong></article>
                 <article><span>Current Unit</span><strong id="stg2Unit">-</strong></article>
-                <article><span>Payroll Month</span><strong id="stg2Month">-</strong></article>
+                <article><span>Distribution Period</span><strong id="stg2Month">-</strong></article>
                 <article><span>Pending Items</span><strong id="stg2Count">-</strong></article>
                 <article><span>Total Pending Amount</span><strong id="stg2Amount">-</strong></article>
               </div>
@@ -391,7 +391,7 @@
       </section>
 
       <div class="modal-backdrop" id="manageHoldModal" aria-hidden="true">
-        <div class="modal" style="max-width: 720px;">
+        <div class="modal review-action-modal" style="max-width: 720px;">
           <div class="modal-header">
             <h3>Manage Held Quantity</h3>
             <button type="button" class="secondary" id="closeManageHoldModal">×</button>
@@ -478,7 +478,7 @@
               <header class="modal-header">
                 <div>
                   <h3 id="annualBulkModalTitle">Annual Item Quantity Update</h3>
-                  <p id="annualBulkModalDescription">Search recognized items, apply each quantity to the draft, then save the batch.</p>
+                  <p id="annualBulkModalDescription">Select items across searches, apply one common annual quantity, then save the batch.</p>
                 </div>
                 <button type="button" class="secondary" id="annualBulkCloseBtn" aria-label="Close annual quantity editor">✕</button>
               </header>
@@ -486,19 +486,23 @@
                 <div class="annual-bulk-browser">
                   <label class="annual-bulk-search-label" for="annualBulkSearch">Search Item</label>
                   <input id="annualBulkSearch" type="search" placeholder="Search by item name…" autocomplete="off" />
-                  <div id="annualBulkItemList" class="annual-bulk-item-list" role="listbox" aria-label="Recognized items"></div>
+                  <div class="annual-bulk-selection-toolbar">
+                    <span id="annualBulkSelectedCount" class="muted" role="status">0 items selected</span>
+                    <div class="row-actions">
+                      <button id="annualBulkSelectMatchingBtn" type="button" class="secondary">Select All Matching</button>
+                      <button id="annualBulkClearSelectionBtn" type="button" class="secondary">Clear Selection</button>
+                    </div>
+                  </div>
+                  <div id="annualBulkItemList" class="annual-bulk-item-list" aria-label="Recognized items"></div>
                 </div>
-                <section class="annual-bulk-quantity-editor" aria-label="Selected item quantity editor">
-                  <div id="annualBulkSelectionEmpty" class="annual-bulk-selection-empty">Select an item to edit its annual allowed quantity.</div>
-                  <form id="annualBulkItemForm" hidden>
-                    <p class="annual-bulk-selected-label">Selected Item</p>
-                    <h4 id="annualBulkSelectedItem"></h4>
-                    <p class="annual-bulk-current-value">Current allowed quantity: <strong id="annualBulkCurrentQuantity">0</strong></p>
-                    <label for="annualBulkQuantityInput">Allowed annual quantity</label>
-                    <input id="annualBulkQuantityInput" type="number" min="0" step="1" inputmode="numeric" required />
-                    <p id="annualBulkItemDraftStatus" class="muted" role="status">No unsaved change for this item.</p>
-                    <button type="submit" class="primary">Apply Quantity</button>
-                  </form>
+                <section class="annual-bulk-quantity-editor" aria-label="Common annual quantity editor">
+                  <p class="annual-bulk-selected-label">Bulk Assignment</p>
+                  <h4>One quantity for selected items</h4>
+                  <p id="annualBulkSelectedSummary" class="muted" role="status">Select one or more items, then apply one common quantity to the selection.</p>
+                  <label for="annualBulkQuantityInput">Allowed Annual Quantity</label>
+                  <input id="annualBulkQuantityInput" type="number" min="0" step="1" inputmode="numeric" required aria-describedby="annualBulkQuantityHelp" />
+                  <p id="annualBulkQuantityHelp" class="muted">Zero is allowed. Press Enter or use the button to stage this quantity for every selected item.</p>
+                  <button id="annualBulkApplySelectedBtn" type="button" class="primary" disabled>Apply Quantity to Selected Items</button>
                 </section>
               </div>
               <div id="annualBulkErrors" class="form-error annual-bulk-errors" role="alert" hidden></div>
@@ -579,6 +583,39 @@
             <div class="table-wrap actual-price-table-scroll"><table><thead><tr><th>Item Name</th><th>Actual Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="actualPriceRows"></tbody></table></div>
             <div class="toolbar" style="justify-content:flex-end;padding:14px 16px;"><span id="actualPricesStatus" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" id="cancelActualPriceEdits">Cancel Changes</button><button type="submit" class="primary" id="saveActualPrices" disabled>Save Changes</button></div>
           </form>
+        </div>
+        <div class="modal-backdrop annual-bulk-backdrop" id="actualPriceBulkBackdrop" aria-hidden="true">
+          <section class="modal annual-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="actualPriceBulkTitle">
+            <header class="modal-header">
+              <div><h3 id="actualPriceBulkTitle">Actual Price Bulk Edit</h3><p>Search recognized items, apply prices to this draft, then save all changes.</p></div>
+              <button type="button" class="secondary" id="actualPriceBulkClose" aria-label="Close Actual Price bulk editor">✕</button>
+            </header>
+            <div class="annual-bulk-dialog-body">
+              <div class="annual-bulk-browser">
+                <label class="annual-bulk-search-label" for="actualPriceBulkSearch">Search Item</label>
+                <input id="actualPriceBulkSearch" type="search" placeholder="Search by item name…" autocomplete="off" />
+                <div id="actualPriceBulkList" class="annual-bulk-item-list" role="listbox" aria-label="Recognized items"></div>
+              </div>
+              <section class="annual-bulk-quantity-editor" aria-label="Selected item Actual Price editor">
+                <div id="actualPriceBulkEmpty" class="annual-bulk-selection-empty">Choose an item from the search results. No item is preselected.</div>
+                <form id="actualPriceBulkForm" novalidate hidden>
+                  <p class="annual-bulk-selected-label">Selected Item</p>
+                  <h4 id="actualPriceBulkSelectedItem"></h4>
+                  <p class="annual-bulk-current-value">Current Actual Price: <strong id="actualPriceBulkCurrent">Not configured</strong></p>
+                  <label for="actualPriceBulkInput">Actual Price</label>
+                  <input id="actualPriceBulkInput" type="number" min="0" step="0.01" inputmode="decimal" />
+                  <p id="actualPriceBulkDraftStatus" class="muted" role="status">No unsaved change for this item.</p>
+                  <button type="submit" class="primary">Apply Price</button>
+                </form>
+              </section>
+            </div>
+            <div id="actualPriceBulkErrors" class="form-error annual-bulk-errors" role="alert" hidden></div>
+            <footer class="modal-footer annual-bulk-modal-footer">
+              <span id="actualPriceBulkSummary" class="muted" role="status">No changes staged.</span>
+              <button type="button" class="secondary" id="actualPriceBulkCancel">Cancel</button>
+              <button type="button" class="primary" id="actualPriceBulkSave">Save All Changes</button>
+            </footer>
+          </section>
         </div>
         <div class="modal-backdrop" id="actualPriceImportBackdrop" aria-hidden="true">
           <div class="modal" style="width:min(1050px,96vw);">
@@ -895,12 +932,14 @@
         </div>
         <div style="padding: 18px; display: grid; gap: 14px;">
            <div class="mini-stats" style="grid-template-columns: repeat(5, 1fr); margin-bottom: 0;">
-              <article><span>Total Rows</span><strong id="previewTotal">0</strong></article>
-              <article><span>Valid Rows</span><strong class="text-green" id="previewValid">0</strong></article>
-              <article><span>Invalid Rows</span><strong class="text-red" id="previewErrors">0</strong></article>
-              <article><span>Duplicate Rows</span><strong class="text-amber" id="previewDuplicates">0</strong></article>
+              <article><span>Worksheet Rows</span><strong id="previewTotal">0</strong></article>
+              <article><span>Valid Employee Rows</span><strong class="text-green" id="previewValid">0</strong></article>
+              <article><span>Invalid Employee Rows</span><strong class="text-red" id="previewErrors">0</strong></article>
+              <article><span>Duplicate Employee Rows</span><strong class="text-amber" id="previewDuplicates">0</strong></article>
               <article><span>Item Entries</span><strong class="text-blue" id="previewIssues">0</strong></article>
            </div>
+           <p id="previewIdentityReview" class="muted" style="display:none;margin:0;"></p>
+           <div id="previewReconciliation" class="panel flush" style="margin:0;padding:12px;"></div>
            
            <div class="panel flush" style="margin-bottom: 0;">
              <div class="panel-heading">
@@ -1028,7 +1067,7 @@
 
     <!-- INDIVIDUAL REVIEW MODAL -->
     <div class="modal-backdrop" id="individualReviewModal">
-      <div class="modal" style="width: min(880px, 96vw);">
+      <div class="modal review-workspace-modal">
         <div class="modal-header">
           <div>
             <h3 id="indRevTitle">Review Excess Transactions</h3>
@@ -1037,23 +1076,23 @@
           <button type="button" class="secondary" onclick="closeIndividualReviewModal()">✕</button>
         </div>
         
-        <form id="individualReviewForm" style="display: flex; flex-direction: column; max-height: calc(88vh - 72px);">
-            <div style="padding: 20px; overflow-y: auto; flex: 1;">
+        <form id="individualReviewForm" class="review-modal-form">
+            <div class="review-modal-body">
                 
                 <div class="mini-stats" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 24px;" id="indRevSummary"></div>
                 
-                <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px;">
-                    <div>
+                <div class="review-modal-columns">
+                    <div class="review-modal-column review-transactions-column">
                         <h4 style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Excess Transactions</h4>
                         <div id="indRevTransactions" style="display: flex; flex-direction: column; gap: 16px;"></div>
                     </div>
                     
-                    <div>
+                    <div class="review-modal-column review-history-column">
                         <h4 id="indRevHistoryTitle" style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Distribution History</h4>
-                        <div class="table-wrap" style="max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px;">
+                        <div class="table-wrap review-history-wrap" style="border: 1px solid var(--line); border-radius: 6px;">
                             <table style="margin: 0;">
                                 <thead style="position: sticky; top: 0; z-index: 1;">
-                                    <tr><th>Date</th><th>Qty</th><th>Unit</th><th>Period</th><th>Remarks</th></tr>
+                                    <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
                                 </thead>
                                 <tbody id="indRevHistoryRows"></tbody>
                             </table>
@@ -1083,7 +1122,7 @@
                 
             </div>
             
-            <div class="modal-footer" style="padding: 16px 20px; background: var(--panel);">
+            <div class="modal-footer review-modal-footer" style="padding: 16px 20px; background: var(--panel);">
                 <div style="flex: 1; color: var(--muted); font-weight: 600; font-size: 13px;" id="indRevSaveMsg"></div>
                 <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Cancel</button>
                 <button type="submit" class="primary" id="indRevSaveBtn">Save Decisions & Finalize</button>
@@ -1196,8 +1235,10 @@
     <script src="./import/import.js"></script>
     <script src="./employees/dialogs.js"></script>
     <script src="./employees/employees.js"></script>
+    <script src="./employees/identityReviews.js"></script>
     <script src="./inventory/inventory.js"></script>
     <script src="./policies/annualPolicyCsv.js"></script>
+    <script src="./policies/annualBulkEditorModel.js"></script>
     <script src="./policies/policies.js"></script>
     <script src="./reviews/reviewQueue.js"></script>
     <script src="./reviews/heldRecords.js"></script>

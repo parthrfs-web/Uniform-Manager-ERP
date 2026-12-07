@@ -111,6 +111,42 @@ function assertCycle(date, expected) {
   const persistedState = db.getState();
   assert.strictEqual(persistedState.salaryDeductions.length, 1, 'The finalized deducted unit must have one active payroll record.');
   assert.strictEqual(persistedState.waiveRecords.length, 1, 'The waived unit must retain one active waiver record.');
+
+  // A re-held lot has its own due cycle. An older lot becoming due must not
+  // release a newer lot from the same transaction early.
+  const staggeredDir = fs.mkdtempSync(path.join(os.tmpdir(), 'uniform-hold-staggered-'));
+  let staggeredDb = await createDatabase(staggeredDir);
+  staggeredDb.upsertAnnualPolicy({ item_name: 'Coverall', financial_year: 2026, allowed_quantity: 0, status: 'Active' });
+  const staggeredWorkbookPath = path.join(staggeredDir, 'hold-staggered.xlsx');
+  XLSX.writeFile(workbook, staggeredWorkbookPath);
+  importWorkbook(staggeredWorkbookPath, staggeredDb);
+  let staggeredReview = staggeredDb.getReviewQueueStage2('HOLD-001').find((row) => row.child_items?.length);
+  const staggeredItem = staggeredReview.child_items[0];
+  const staggeredQty = Number(staggeredItem.remaining_quantity);
+  staggeredDb.updateReview({ id: staggeredReview.id, approved_by: 'Hold Workflow Test', reason: 'Initial hold', quantity_decisions: { deduct: 0, waive: 0, hold: staggeredQty } });
+  staggeredReview = staggeredDb.getReviewQueueStage2('HOLD-001').find((row) => Number(row.id) === Number(staggeredReview.id));
+  staggeredDb.resolveHeldQuantity({ reviewId: staggeredReview.id, itemId: staggeredItem.id, quantity: 1, decision: 'Hold', reason: 'Renew only one unit', resolvedBy: 'Hold Workflow Test' });
+  const staggeredEvents = staggeredDb.getReviewQueueStage2('HOLD-001').find((row) => Number(row.id) === Number(staggeredReview.id)).child_items[0].hold_history;
+  const initialLot = staggeredEvents.find((row) => row.event_type === 'Held');
+  const renewedLot = staggeredEvents.find((row) => row.event_type === 'Held Again');
+  // Keep this fixture in the future so createDatabase() cannot reopen the
+  // seeded lots against the real wall clock before the explicit assertions.
+  const firstDue = new Date(2036, 10, 1, 12);
+  const secondDue = new Date(2036, 11, 1, 12);
+  staggeredDb.save();
+  const staggeredSql = await require('sql.js')();
+  const staggeredRaw = new staggeredSql.Database(fs.readFileSync(staggeredDb.dbPath));
+  staggeredRaw.run('UPDATE review_hold_events SET due_month = 11, due_year = 2036 WHERE id = ?', [Number(initialLot.id)]);
+  staggeredRaw.run('UPDATE review_hold_events SET due_month = 12, due_year = 2036 WHERE id = ?', [Number(renewedLot.id)]);
+  fs.writeFileSync(staggeredDb.dbPath, Buffer.from(staggeredRaw.export()));
+  staggeredDb = await createDatabase(staggeredDir);
+  assert.strictEqual(staggeredDb.reopenDueHeldReviews(firstDue), staggeredQty - 1, 'Only the initial hold lot should reopen at its due date.');
+  staggeredReview = staggeredDb.getReviewQueueStage2('HOLD-001').find((row) => Number(row.id) === Number(staggeredReview.id));
+  assert.strictEqual(Number(staggeredReview.child_items[0].held_quantity), 1, 'The renewed unit must remain held until its own due date.');
+  assert.strictEqual(staggeredDb.reopenDueHeldReviews(firstDue), 0, 'The earlier cycle must remain idempotent.');
+  assert.strictEqual(staggeredDb.reopenDueHeldReviews(secondDue), 1, 'The renewed hold should reopen in its due cycle.');
+  staggeredReview = staggeredDb.getReviewQueueStage2('HOLD-001').find((row) => Number(row.id) === Number(staggeredReview.id));
+  assert.strictEqual(Number(staggeredReview.remaining_qty), staggeredQty, 'Reopening separate lots must leave exactly the original unresolved quantity actionable.');
   console.log('PASS: due hold survives restart, reopens once, and partial Deduct/Waive/Hold quantities retain their history.');
 })().catch((error) => {
   console.error(error);
