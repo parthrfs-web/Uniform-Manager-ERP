@@ -2,6 +2,7 @@ const views = {
   dashboard: ["Dashboard", "Import distribution data and review excess uniform cases."],
   import: ["Import Excel", "Inspect workbook sheets before importing distribution data."],
   employees: ["Employees", "Search and review imported employee records."],
+  employee_identity_reviews: ["Duplicate Employees", "Investigate potential duplicate employee identities from imports."],
   issues: ["Distribution Register", "Employee-wise uniform quantity matrix."],
   deductions: ["Payroll Register", "Live deduction, waive and hold registers from review decisions."],
   review: ["Review Queue", "Resolve records that need office staff attention."],
@@ -53,6 +54,9 @@ function setView(name) {
   if (name === "held_records" && typeof window.loadHeldRecordsPage === "function") {
     window.loadHeldRecordsPage();
   }
+  if (name === "employee_identity_reviews" && typeof window.loadEmployeeIdentityReviews === "function") {
+    window.loadEmployeeIdentityReviews();
+  }
   if (name === "review" && typeof window.refreshReviewQueue === "function") {
     window.refreshReviewQueue();
   }
@@ -93,6 +97,13 @@ async function loadState() {
 function injectCorrectionUI() {
     const navMiddle = document.querySelector(".sidebar-section-middle");
     if (navMiddle) {
+        const identityButton = navMiddle.querySelector('[data-view="employee_identity_reviews"]') || document.createElement("button");
+        identityButton.className = "nav-button";
+        identityButton.dataset.view = "employee_identity_reviews";
+        identityButton.textContent = "Duplicate Employees";
+        const employeesButton = navMiddle.querySelector('[data-view="employees"]');
+        if (employeesButton) employeesButton.insertAdjacentElement('afterend', identityButton);
+        else navMiddle.appendChild(identityButton);
         const heldButton = navMiddle.querySelector('[data-view="held_records"]') || document.createElement("button");
         heldButton.className = "nav-button";
         heldButton.dataset.view = "held_records";
@@ -125,6 +136,13 @@ function injectCorrectionUI() {
 
     const main = document.querySelector("main");
     if (main) {
+        if (!document.getElementById('employee_identity_reviews')) {
+          const identitySection = document.createElement('section');
+          identitySection.className = 'view';
+          identitySection.id = 'employee_identity_reviews';
+          identitySection.innerHTML = `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));"><article><span>Pending Identity Reviews</span><strong id="identityReviewPendingCount">0</strong></article></div><div class="toolbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#111821;padding:12px;border:1px solid var(--line);border-radius:6px;margin:12px 0;"><input id="identityReviewSearch" placeholder="Search code, name, father, unit, reason" style="flex:1;min-width:240px;"><select id="identityReviewStatus"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Resolved">Resolved</option></select><select id="identityReviewSort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Employee name</option></select></div><div class="panel flush"><div style="padding:16px;border-bottom:1px solid var(--line);"><h3 style="margin:0;">Duplicate Employees</h3><p class="muted" style="margin:8px 0 0;">Review detected identity conflicts. Historical name differences are potential conflicts, not confirmed duplicates; distribution and import history remain unchanged until reviewed.</p></div><div id="employeeIdentityReviewRows" style="padding:16px;display:grid;gap:14px;"></div></div>`;
+          main.appendChild(identitySection);
+        }
         if (!document.getElementById('held_records')) {
           const heldSection = document.createElement("section");
           heldSection.className = "view";
@@ -208,6 +226,7 @@ function injectCorrectionUI() {
                                 <th>Month</th>
                                 <th>Financial Year</th>
                                 <th>Decision</th>
+                                <th>Amount</th>
                                 <th>Decision Date</th>
                                 <th>Reason</th>
                                 <th>Action</th>

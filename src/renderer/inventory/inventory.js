@@ -38,7 +38,7 @@ function renderRawIssues() {
       <td>${row.id}</td>
       <td>${text(row.issued_at).split('T')[0]}</td>
       <td>${text(row.employee_code)}</td>
-      <td>${text(row.employee_name)}</td>
+      <td>${text(row.authoritative_employee_name || row.employee_name)}${row.authoritative_employee_name && row.employee_name && row.authoritative_employee_name !== row.employee_name ? ` <small class="muted">Recorded as: ${text(row.employee_name)}</small>` : ''}</td>
       <td>${text(row.item_name)}</td>
       <td>${text(row.quantity)}</td>
       <td>${text(row.issue_month)}/${text(row.issue_year)}</td>

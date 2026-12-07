@@ -13,11 +13,17 @@ contextBridge.exposeInMainWorld("uniformManager", {
   chooseAndImportWorkbook: () => safeInvoke("app:chooseAndImportWorkbook"),
   previewImportSelectedSheet: (request) => safeInvoke("app:previewImportSelectedSheet", request),
   commitImport: (data) => safeInvoke("app:commitImport", data),
-  onImportProgress: (callback) => ipcRenderer.on("import-progress", (_event, data) => callback(data)),
+  onImportProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on("import-progress", listener);
+    return () => ipcRenderer.removeListener("import-progress", listener);
+  },
   getReviewQueueStage1: () => safeInvoke("app:getReviewQueueStage1"),
   getReviewQueueStage2: (code) => safeInvoke("app:getReviewQueueStage2", code),
   getReviewQueueStage3: (req) => safeInvoke("app:getReviewQueueStage3", req),
   getHeldRecords: () => safeInvoke("app:getHeldRecords"),
+  getEmployeeIdentityReviews: () => safeInvoke("app:getEmployeeIdentityReviews"),
+  resolveEmployeeIdentityReview: (payload) => safeInvoke("app:resolveEmployeeIdentityReview", payload),
   onHeldQuantitiesReopened: (callback) => {
     const listener = (_event, data) => callback(data);
     ipcRenderer.on("review:held-quantities-reopened", listener);
@@ -36,6 +42,7 @@ contextBridge.exposeInMainWorld("uniformManager", {
   getActualPriceData: () => safeInvoke("app:getActualPriceData"),
   chooseActualPriceImport: () => safeInvoke("app:chooseActualPriceImport"),
   saveActualItemPrices: (rows) => safeInvoke("app:saveActualItemPrices", rows),
+  deleteActualItemPrice: (itemName) => safeInvoke("app:deleteActualItemPrice", itemName),
   exportActualPrices: (kind) => safeInvoke("app:exportActualPrices", kind),
   recalculateReviews: () => safeInvoke("app:recalculateReviews"),
   archiveCurrentPayrollRegister: (payload) => safeInvoke("app:archiveCurrentPayrollRegister", payload),

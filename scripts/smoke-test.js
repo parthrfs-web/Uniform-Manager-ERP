@@ -149,8 +149,11 @@ const { importWorkbook, inspectWorkbook } = require("../src/main/import/smart-im
   if (!policyState.annualPolicies.some((row) => row.item_name === "Helmet Red" && Number(row.financial_year) === 2025 && Number(row.allowed_quantity) === 0 && row.status === "Unconfigured")) {
     throw new Error("Imported item did not receive an explicitly unconfigured annual row for the applicable financial year.");
   }
-  if (policyState.reviews.some((row) => row.status === "Pending" && row.unit === "NEW TEST UNIT" && row.item_name === "Helmet Red")) {
-    throw new Error("A missing policy was incorrectly treated as a zero allowance and created a pending review.");
+  if (!policyState.reviews.some((row) => row.status === "Pending" && row.unit === "NEW TEST UNIT" && row.item_name === "Helmet Red" && Number(row.allowed_qty) === 0)) {
+    throw new Error("The automatically persisted zero-quantity annual policy was not evaluated during import.");
+  }
+  if (policyState.missingPolicySuggestions.some((row) => row.item_name === "Helmet Red" && Number(row.financial_year) === 2025)) {
+    throw new Error("An existing zero-quantity annual policy was incorrectly reported as missing.");
   }
   policyDb.upsertAnnualPolicy({ item_name: "Helmet Red", financial_year: 2025, allowed_quantity: 0 });
   policyDb.recalculateReviews();

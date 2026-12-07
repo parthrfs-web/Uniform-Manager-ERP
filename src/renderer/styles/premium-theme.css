@@ -72,6 +72,7 @@ body { grid-template-columns: 264px minmax(0, 1fr); color: var(--ink); }
 .nav-button[data-view="dashboard"]::before { content: "◫"; }
 .nav-button[data-view="import"]::before { content: "⇧"; }
 .nav-button[data-view="employees"]::before { content: "◎"; }
+.nav-button[data-view="employee_identity_reviews"]::before { content: "⧉"; }
 .nav-button[data-view="issues"]::before { content: "≡"; }
 .nav-button[data-view="policies"]::before { content: "◇"; }
 .nav-button[data-view="review"]::before { content: "✓"; }
@@ -1054,6 +1055,87 @@ tbody tr:hover { background: rgba(212, 175, 55, .055); }
   --shadow-panel: 0 10px 28px rgba(0, 0, 0, .28), 0 1px 0 rgba(245, 215, 110, .035) inset;
 }
 
+/* Review dialogs use a dedicated workspace shell: fixed header/footer and one
+   primary content scroller, without changing sizing for unrelated dialogs. */
+#individualReviewModal { padding: clamp(12px, 3vw, 32px); }
+#individualReviewModal .review-workspace-modal {
+  width: min(94vw, 1560px);
+  height: min(88vh, 1000px);
+  min-width: min(760px, 94vw);
+  min-height: min(560px, 84vh);
+  max-width: none;
+  max-height: 90vh;
+  overflow: hidden;
+}
+#individualReviewModal .review-workspace-modal > .modal-header,
+#individualReviewModal .review-modal-footer { flex: 0 0 auto; }
+#individualReviewModal .review-modal-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+#individualReviewModal .review-modal-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(14px, 2vw, 24px);
+  overscroll-behavior: contain;
+}
+#individualReviewModal .review-modal-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .95fr);
+  align-items: start;
+  gap: clamp(16px, 2vw, 28px);
+  min-width: 0;
+}
+#individualReviewModal .review-modal-column { min-width: 0; }
+#individualReviewModal #indRevTransactions,
+#individualReviewModal #indRevTransactions > * { min-width: 0; }
+#individualReviewModal #indRevTransactions { overflow-wrap: anywhere; }
+#individualReviewModal .review-history-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  overscroll-behavior-x: contain;
+}
+#individualReviewModal .review-history-wrap table { min-width: 760px; }
+#individualReviewModal .review-modal-footer { flex-wrap: wrap; }
+#individualReviewModal .review-modal-footer #indRevSaveMsg { min-width: 180px; }
+
+/* Hold review dialogs remain compact, but can grow to the available height. */
+#manageHoldModal .review-action-modal,
+#heldDetailsModal .modal,
+#heldResolveModal .modal {
+  width: min(760px, 94vw);
+  max-width: 94vw;
+  max-height: 88vh;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 900px) {
+  #individualReviewModal .review-workspace-modal {
+    width: 96vw;
+    height: 90vh;
+    min-width: 0;
+    min-height: 0;
+  }
+  #individualReviewModal .review-modal-columns { grid-template-columns: minmax(0, 1fr); }
+  #individualReviewModal .review-modal-footer { justify-content: flex-start; }
+}
+@media (max-width: 560px) {
+  #individualReviewModal { padding: 8px; }
+  #individualReviewModal .review-workspace-modal { width: 98vw; height: 94vh; }
+  #individualReviewModal .mini-stats { grid-template-columns: minmax(0, 1fr) !important; }
+  #individualReviewModal .review-modal-footer { align-items: stretch; }
+  #individualReviewModal .review-modal-footer > button { flex: 1 1 auto; }
+}
+
 html, body { background: var(--bg); }
 body { color: var(--ink); }
 main { background: radial-gradient(ellipse at 50% -25%, rgba(212, 175, 55, .045), transparent 52%), var(--bg); }
@@ -1232,6 +1314,16 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 }
 #annualBulkModal #annualBulkSearch,
 #annualBulkModal #annualBulkQuantityInput { width: 100%; }
+#annualBulkModal .annual-bulk-selection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+#annualBulkModal .annual-bulk-selection-toolbar .row-actions { gap: 6px; }
+#annualBulkModal .annual-bulk-selection-toolbar button { padding: 7px 9px; font-size: 11px; }
 #annualBulkModal .annual-bulk-item-list {
   display: flex;
   flex-direction: column;
@@ -1246,7 +1338,7 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   width: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   text-align: left;
   padding: 10px 12px;
@@ -1257,7 +1349,7 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   cursor: pointer;
 }
 #annualBulkModal .annual-bulk-item-option:hover,
-#annualBulkModal .annual-bulk-item-option:focus-visible {
+#annualBulkModal .annual-bulk-item-option:focus-within {
   border-color: rgba(212, 175, 55, .72);
   outline: none;
   background: rgba(212, 175, 55, .09);
@@ -1268,7 +1360,15 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   box-shadow: inset 3px 0 #d4af37;
 }
 #annualBulkModal .annual-bulk-item-name { font-weight: 650; }
+#annualBulkModal .annual-bulk-item-option input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #d4af37;
+}
 #annualBulkModal .annual-bulk-item-values {
+  margin-left: auto;
   display: grid;
   justify-items: end;
   gap: 3px;
@@ -1283,13 +1383,11 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   color: var(--muted, #a1a1aa);
   text-align: center;
 }
-#annualBulkModal .annual-bulk-quantity-editor { align-self: start; }
-#annualBulkModal #annualBulkItemForm { display: grid; gap: 10px; }
-#annualBulkModal #annualBulkItemForm[hidden] { display: none; }
-#annualBulkModal #annualBulkSelectedItem { margin: 0; color: #f5d76e; font-size: 21px; }
+#annualBulkModal .annual-bulk-quantity-editor { align-self: start; display: grid; gap: 10px; }
+#annualBulkModal .annual-bulk-quantity-editor h4 { margin: 0; color: #f5d76e; font-size: 19px; }
 #annualBulkModal .annual-bulk-selected-label { margin: 0; color: var(--muted, #a1a1aa); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
-#annualBulkModal .annual-bulk-current-value { margin: 0 0 4px; color: var(--muted, #a1a1aa); }
-#annualBulkModal .annual-bulk-current-value strong { color: var(--ink, #f5f5f5); }
+#annualBulkModal .annual-bulk-quantity-editor p { margin: 0; }
+#annualBulkModal #annualBulkApplySelectedBtn { justify-self: start; }
 #annualBulkModal .annual-bulk-errors { margin: 0 22px 12px; white-space: pre-line; }
 #annualBulkModal .annual-bulk-modal-footer { gap: 12px; }
 #annualBulkModal #annualBulkDraftSummary { flex: 1; }

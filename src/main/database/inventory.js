@@ -1,4 +1,4 @@
-const { ensureAnnualPoliciesForRecognizedItems, suppressAnnualPolicies } = require('./annual-policy-sync');
+const { ensureAnnualPoliciesForRecognizedItems, restoreAnnualPoliciesForItems, suppressAnnualPolicies } = require('./annual-policy-sync');
 
 module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnoredIssueItemName, classifyReviewReason, extractAmount, generateDeductionPdf }) => ({
     upsertItem(item) {
@@ -37,6 +37,8 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
         oldValue: existing,
         newValue: saved || normalized,
       });
+      restoreAnnualPoliciesForItems({ db, all, now }, [normalized.item_name]);
+      ensureAnnualPoliciesForRecognizedItems({ db, all, scalar, save, audit, now, isIgnoredIssueItemName });
       save();
     },
     deleteItem(itemId) {

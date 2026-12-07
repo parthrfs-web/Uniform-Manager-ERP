@@ -81,8 +81,22 @@ async function main() {
     throw new Error('A previously deleted Shirt policy was recreated while importing a new item.');
   }
 
+  const repeatedImport = importWorkbook(firstWorkbook, db);
+  if (!repeatedImport.duplicate) throw new Error('Re-importing a recognized workbook was not identified as a duplicate.');
+  state = db.getState({ distributionLimit: 1000 });
+  const shirtDefault = state.annualPolicies.find((row) => row.item_name === 'Shirt' && Number(row.financial_year) === 2026);
+  if (!shirtDefault || Number(shirtDefault.allowed_quantity) !== 0) {
+    throw new Error('A recognized item whose policy was cleared by reset did not receive a persisted zero-quantity policy when recognized again.');
+  }
+  if (state.missingPolicySuggestions.some((row) => row.item_name === 'Shirt' && Number(row.financial_year) === 2026)) {
+    throw new Error('The Annual Entitlements policy row and missing-policy suggestions disagree after the re-import.');
+  }
+  if (state.annualPolicies.filter((row) => row.item_name === 'Shirt' && Number(row.financial_year) === 2026).length !== 1) {
+    throw new Error('Repeated import created duplicate Shirt annual policies.');
+  }
+
   console.log('Annual policy deletion and reset regression passed.');
-  console.log('Verified explicit delete persistence across refresh/restart, explicit policy re-save, reset clearing annual and unit policies, preserved imports/distributions/actual prices, and default policy creation for a newly imported item.');
+  console.log('Verified explicit delete persistence across refresh/restart, explicit policy re-save, reset clearing annual and unit policies, preserved imports/distributions/actual prices, new-item defaults, and policy restoration for previously recognized items on re-import.');
 }
 
 main().catch((error) => { console.error(error.stack || error); process.exitCode = 1; });

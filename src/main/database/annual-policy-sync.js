@@ -48,6 +48,22 @@ function restoreAnnualPolicy({ db, all, now }, itemName, financialYear) {
   writeDeletedAnnualPolicies({ db, all, now }, deleted);
 }
 
+function restoreAnnualPoliciesForItems({ db, all, now }, itemNames) {
+  const itemKeys = new Set((Array.isArray(itemNames) ? itemNames : [])
+    .map((itemName) => normalizeEntitlementLabel(itemName))
+    .filter(Boolean));
+  if (!itemKeys.size) return 0;
+  const deleted = getDeletedAnnualPolicies(all);
+  let restored = 0;
+  for (const [key, row] of deleted) {
+    if (!itemKeys.has(normalizeEntitlementLabel(row.item_name))) continue;
+    deleted.delete(key);
+    restored += 1;
+  }
+  if (restored) writeDeletedAnnualPolicies({ db, all, now }, deleted);
+  return restored;
+}
+
 function getRecognizedAnnualItems(all, isIgnoredIssueItemName) {
   const names = all(`
     SELECT TRIM(item_name) AS item_name FROM uniform_items
@@ -72,7 +88,7 @@ function getRecognizedAnnualItems(all, isIgnoredIssueItemName) {
   const canonical = new Map();
   names.forEach((name) => {
     if (!name || isIgnoredIssueItemName(name)) return;
-    const key = name.toLocaleLowerCase();
+    const key = normalizeEntitlementLabel(name);
     const current = canonical.get(key);
     if (!current || name.localeCompare(current, undefined, { sensitivity: 'base' }) < 0) canonical.set(key, name);
   });
@@ -157,7 +173,7 @@ function ensureAnnualPoliciesForRecognizedItems({ db, all, scalar, save, audit, 
   if (inserted > 0) {
     audit('Annual Item Policies Synchronized', `Added ${inserted} missing item/year policy row(s) with allowed quantity 0, awaiting configuration.`, {
       entityType: 'Annual Policy', entityId: 'recognized-items',
-      remarks: 'Default rows are marked Unconfigured and are not treated as an allowance. Existing item/year policy quantities and statuses were preserved; synchronization is idempotent.',
+      remarks: 'Default rows are marked Unconfigured for visibility but their persisted allowed quantity of 0 is a valid annual allowance until configured. Existing item/year policy quantities and statuses were preserved; synchronization is idempotent.',
     });
     save();
   }
@@ -172,4 +188,5 @@ module.exports = {
   suppressAnnualPolicy,
   suppressAnnualPolicies,
   restoreAnnualPolicy,
+  restoreAnnualPoliciesForItems,
 };

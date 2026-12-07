@@ -57,6 +57,25 @@ const APP_SCHEMA = {
     "created_at TEXT",
     "updated_at TEXT"
   ],
+  employee_code_aliases: [
+    "id INTEGER PRIMARY KEY AUTOINCREMENT",
+    "alias_code TEXT NOT NULL",
+    "employee_id INTEGER NOT NULL",
+    "created_at TEXT NOT NULL"
+  ],
+  employee_identity_reviews: [
+    "id INTEGER PRIMARY KEY AUTOINCREMENT",
+    "review_key TEXT NOT NULL",
+    "incoming_code TEXT",
+    "candidate_employee_ids TEXT NOT NULL",
+    "incoming_payload TEXT NOT NULL",
+    "import_id INTEGER",
+    "status TEXT NOT NULL DEFAULT 'Pending'",
+    "resolution TEXT",
+    "reason TEXT",
+    "created_at TEXT NOT NULL",
+    "resolved_at TEXT"
+  ],
   unit_policies: [
     "id INTEGER PRIMARY KEY AUTOINCREMENT",
     "unit TEXT NOT NULL",
@@ -78,6 +97,10 @@ const APP_SCHEMA = {
     "actual_price REAL NOT NULL CHECK(actual_price >= 0)",
     "created_at TEXT NOT NULL",
     "updated_at TEXT NOT NULL"
+  ],
+  deleted_actual_item_prices: [
+    "item_name TEXT PRIMARY KEY COLLATE NOCASE",
+    "deleted_at TEXT NOT NULL"
   ],
   app_settings: [
     "setting_key TEXT PRIMARY KEY",
@@ -432,6 +455,8 @@ async function createDatabase(userDataPath) {
       db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_item ON unit_policies(unit, item_name)");
       db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_annual_policy_item_fy ON annual_policies(lower(item_name), financial_year)");
       db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_actual_item_price_name ON actual_item_prices(lower(item_name))");
+      db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_alias_code ON employee_code_aliases(upper(trim(alias_code)))");
+      db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_identity_pending_key ON employee_identity_reviews(review_key) WHERE status = 'Pending'");
       // Keep independent Actual Price rows for every detected catalog item.
       // INSERT OR IGNORE preserves any previously configured value.
       const detectedPriceItems = `
@@ -441,10 +466,11 @@ async function createDatabase(userDataPath) {
         UNION SELECT TRIM(item_name) AS item_name FROM annual_policies
       `;
       db.run(`INSERT OR IGNORE INTO actual_item_prices (item_name, actual_price, created_at, updated_at)
-        SELECT MIN(item_name), 0, '${now().replace(/'/g, "''")}', '${now().replace(/'/g, "''")}'
-        FROM (${detectedPriceItems})
-        WHERE TRIM(COALESCE(item_name, '')) <> ''
-        GROUP BY lower(TRIM(item_name))`);
+        SELECT MIN(detected.item_name), 0, '${now().replace(/'/g, "''")}', '${now().replace(/'/g, "''")}'
+        FROM (${detectedPriceItems}) detected
+        WHERE TRIM(COALESCE(detected.item_name, '')) <> ''
+          AND NOT EXISTS (SELECT 1 FROM deleted_actual_item_prices d WHERE lower(trim(d.item_name)) = lower(trim(detected.item_name)))
+        GROUP BY lower(TRIM(detected.item_name))`);
       // New item master, issue-import, or policy records receive a zero default
       // unless a price already exists for that item (including case variants).
       for (const [triggerName, tableName] of [
@@ -453,8 +479,12 @@ async function createDatabase(userDataPath) {
         ['actual_price_default_unit_policy', 'unit_policies'],
         ['actual_price_default_annual_policy', 'annual_policies'],
       ]) {
-        db.run(`CREATE TRIGGER IF NOT EXISTS ${triggerName} AFTER INSERT ON ${tableName}
+        // Replace earlier versions so the deletion marker is honored after
+        // upgrading an existing local database as well as on fresh installs.
+        db.run(`DROP TRIGGER IF EXISTS ${triggerName}`);
+        db.run(`CREATE TRIGGER ${triggerName} AFTER INSERT ON ${tableName}
           WHEN TRIM(COALESCE(NEW.item_name, '')) <> ''
+            AND NOT EXISTS (SELECT 1 FROM deleted_actual_item_prices d WHERE lower(trim(d.item_name)) = lower(trim(NEW.item_name)))
           BEGIN
             INSERT OR IGNORE INTO actual_item_prices (item_name, actual_price, created_at, updated_at)
             VALUES (TRIM(NEW.item_name), 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));

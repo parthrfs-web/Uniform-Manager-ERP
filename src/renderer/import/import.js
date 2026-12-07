@@ -137,7 +137,12 @@ document.getElementById("goImportBtn")?.addEventListener("click", async (e) => {
       showImportError("Excel import works only in the Electron desktop app.");
       return;
     }
+    currentPreviewData = null;
+    pendingInspection = null;
+    document.getElementById("importPreviewModal")?.classList.remove("show");
+    document.getElementById("importModal")?.classList.remove("show");
     setImporting(true);
+    startProgress({ title: "Analyzing Workbook", description: "Inspecting worksheets and identifying employee distribution records.", kicker: "WORKBOOK ANALYSIS", immediate: true });
     toast("Analyzing workbook sheets before import.");
     const result = await window.uniformManager.chooseAndImportWorkbook();
     stopProgress();
@@ -145,6 +150,8 @@ document.getElementById("goImportBtn")?.addEventListener("click", async (e) => {
     showImportModal(result.inspection);
     toast("Workbook analyzed. Please confirm the correct sheet.");
   } catch (error) {
+    failProgress(error.message || "Workbook analysis failed.");
+    await new Promise((resolve) => setTimeout(resolve, 900));
     stopProgress();
     const message = error.message || "Import failed.";
     showImportError(message);
@@ -153,7 +160,6 @@ document.getElementById("goImportBtn")?.addEventListener("click", async (e) => {
     setImporting(false);
   }
 });
-
 document.getElementById("closeImportModal")?.addEventListener("click", hideImportModal);
 
 document.getElementById("sheetCandidates")?.addEventListener("change", (event) => {
@@ -184,6 +190,42 @@ document.getElementById("confirmImportBtn")?.addEventListener("click", async () 
     document.getElementById("previewErrors").textContent = currentPreviewData.summary.invalidWorksheetRows;
     document.getElementById("previewDuplicates").textContent = currentPreviewData.summary.duplicateWorksheetRows;
     document.getElementById("previewIssues").textContent = currentPreviewData.summary.generatedIssues;
+    const identityNotice = document.getElementById("previewIdentityReview");
+    const identityCount = Number(currentPreviewData.summary.employeeIdentityReviewCount || 0);
+    if (identityNotice) {
+      identityNotice.style.display = identityCount ? "block" : "none";
+      identityNotice.textContent = identityCount ? `${identityCount} employee identity case(s) will be staged in Employee Identity Review. Their incoming distribution rows will remain unassigned until you decide.` : "";
+    }
+
+    const reconciliation = currentPreviewData.reconciliation || { inserts: [], unchanged: [], reconciliationCases: [], duplicateExistingRows: 0 };
+    const reconciliationPanel = document.getElementById("previewReconciliation");
+    if (reconciliationPanel) {
+      const cases = reconciliation.reconciliationCases || [];
+      reconciliationPanel.innerHTML = `<h4 style="margin:0 0 8px;">Distribution reconciliation</h4>
+        ${currentPreviewData.summary.duplicate ? `<p class="text-amber">This exact workbook content was already imported. It will be skipped by default. If this is a genuinely new batch with identical-looking transactions, explicitly select the option below.</p><label style="display:flex;gap:8px;align-items:flex-start;"><input id="forceDuplicateImportAsNew" type="checkbox"><span>Import these rows as a new distribution batch</span></label>` : ""}
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px;">
+          <span>New distribution records to insert: <b id="previewNewDistributionCount">${Number(reconciliation.inserts?.length || 0)}</b></span>
+          <span>Unchanged distribution records to skip: <b id="previewUnchangedDistributionCount">${Number(reconciliation.unchanged?.length || 0)}</b></span>
+          <span>Changed distribution candidates: <b>${cases.length}</b></span>
+          <span>Confirmed distribution updates: <b id="previewUpdatedDistributionCount">0</b></span>
+        </div>
+        ${reconciliation.duplicateExistingRows ? `<p class="text-amber">${Number(reconciliation.duplicateExistingRows)} duplicate signature row(s) already exist in the database. Existing records were left untouched.</p>` : ""}
+        ${cases.length ? `<p class="muted">These rows resemble prior transactions, but no unique transaction ID is available. Choose whether each is a confirmed correction or a separate distribution. Records with Review Queue decisions cannot be updated here.</p>
+          <div class="table-wrap" style="max-height:240px;overflow:auto;"><table><thead><tr><th>Sheet row</th><th>Employee / item</th><th>Existing record</th><th>Incoming</th><th>Decision</th></tr></thead><tbody>
+            ${cases.map((entry) => {
+              const issue = entry.issue || {};
+              const candidates = entry.candidates || [];
+              const options = candidates.map((candidate) => `<option value="update:${Number(candidate.id)}" ${candidate.hasDecisionHistory || candidate.alsoMatchesOtherIncoming ? "disabled" : ""}>Update #${Number(candidate.id)} · qty ${Number(candidate.quantity)}${candidate.hasDecisionHistory ? " · has review decisions" : candidate.alsoMatchesOtherIncoming ? " · matches multiple incoming rows" : ""}</option>`).join("");
+              const existing = candidates.map((candidate) => `#${Number(candidate.id)} · row ${Number(candidate.source_row || 0)}<br>${(candidate.changedFields || []).map((change) => `<span class="text-amber"><b>${escapeHtml(change.label)}:</b> ${escapeHtml(change.existing || "—")} → ${escapeHtml(change.incoming || "—")}</span>`).join("<br>") || "No changed fields"}${candidate.hasDecisionHistory ? "<br>Review decision history exists; update is locked." : ""}`).join("<hr>") || "No unique candidate";
+              const incoming = [issue.employee_code, issue.employee_name, issue.item_name, `qty ${Number(issue.quantity || 0)}`, issue.issue_period_label || "period not recorded", issue.unit || "unit not recorded", issue.godown || "godown not recorded"].map(escapeHtml).join(" · ");
+              return `<tr><td>${Number(issue.source_row || entry.incomingIndex + 1)}</td><td>${escapeHtml(issue.employee_code)} · ${escapeHtml(issue.item_name)}</td><td>${existing}<br><small>${escapeHtml(entry.reason || "Needs review")}</small></td><td>${incoming}</td><td><select data-import-reconciliation="${Number(entry.incomingIndex)}"><option value="">Choose…</option>${options}<option value="insert">Import as new distribution</option></select></td></tr>`;
+            }).join("")}
+          </tbody></table></div>` : `<p class="muted" style="margin:0;">No ambiguous changed rows require a decision.</p>`}
+      `;
+      currentPreviewData.reconciliationActions = {};
+      const commitButton = document.getElementById("commitImportBtn");
+      if (commitButton) commitButton.disabled = cases.length > 0;
+    }
     
     document.getElementById("previewErrorRows").innerHTML = currentPreviewData.validationErrors.map(e => `
         <tr><td>${e.row}</td><td>${escapeHtml(e.employee_code)}</td><td>${escapeHtml(e.employee_name)}</td><td class="reason">${escapeHtml(e.reason)}</td></tr>
@@ -191,6 +233,8 @@ document.getElementById("confirmImportBtn")?.addEventListener("click", async () 
     
     document.getElementById("importPreviewModal").classList.add("show");
   } catch (error) {
+    failProgress(error.message || "Workbook validation failed.");
+    await new Promise((resolve) => setTimeout(resolve, 900));
     stopProgress();
     showImportError(error.message || "Preview failed.");
     toast("Preview failed.");
@@ -203,6 +247,38 @@ document.getElementById("confirmImportBtn")?.addEventListener("click", async () 
 document.getElementById("cancelPreviewBtn")?.addEventListener("click", () => {
   currentPreviewData = null;
   document.getElementById("importPreviewModal").classList.remove("show");
+});
+
+document.getElementById("previewReconciliation")?.addEventListener("change", (event) => {
+  if (event.target.id === "forceDuplicateImportAsNew" && currentPreviewData) {
+    currentPreviewData.forceDuplicateAsNew = Boolean(event.target.checked);
+    const duplicateRows = Number(currentPreviewData.reconciliation?.unchanged?.length || 0);
+    const alreadyNew = Number(currentPreviewData.reconciliation?.inserts?.length || 0);
+    const newCount = document.getElementById('previewNewDistributionCount');
+    const unchangedCount = document.getElementById('previewUnchangedDistributionCount');
+    if (newCount) newCount.textContent = String(alreadyNew + (event.target.checked ? duplicateRows : 0));
+    if (unchangedCount) unchangedCount.textContent = String(event.target.checked ? 0 : duplicateRows);
+    return;
+  }
+  const select = event.target.closest("[data-import-reconciliation]");
+  if (!select || !currentPreviewData) return;
+  const key = String(Number(select.dataset.importReconciliation));
+  if (select.value) currentPreviewData.reconciliationActions[key] = select.value;
+  else delete currentPreviewData.reconciliationActions[key];
+  const totalCases = currentPreviewData.reconciliation?.reconciliationCases?.length || 0;
+  const resolvedCount = Object.keys(currentPreviewData.reconciliationActions).length;
+  const selectedActions = Object.values(currentPreviewData.reconciliationActions);
+  const selectedInserts = selectedActions.filter((action) => action === 'insert').length;
+  const selectedUpdates = selectedActions.filter((action) => action.startsWith('update:')).length;
+  const newCount = document.getElementById('previewNewDistributionCount');
+  const updatedCount = document.getElementById('previewUpdatedDistributionCount');
+  const forceDuplicateAsNew = Boolean(currentPreviewData.forceDuplicateAsNew);
+  if (newCount) newCount.textContent = String(Number(currentPreviewData.reconciliation?.inserts?.length || 0) + selectedInserts + (forceDuplicateAsNew ? Number(currentPreviewData.reconciliation?.unchanged?.length || 0) : 0));
+  if (updatedCount) updatedCount.textContent = String(selectedUpdates);
+  const unchangedCount = document.getElementById('previewUnchangedDistributionCount');
+  if (unchangedCount) unchangedCount.textContent = String(forceDuplicateAsNew ? 0 : Number(currentPreviewData.reconciliation?.unchanged?.length || 0));
+  const commitButton = document.getElementById("commitImportBtn");
+  if (commitButton) commitButton.disabled = resolvedCount < totalCases;
 });
 
 document.getElementById("commitImportBtn")?.addEventListener("click", async () => {
@@ -223,7 +299,7 @@ document.getElementById("commitImportBtn")?.addEventListener("click", async () =
     stopProgress();
     render();
     currentPreviewData = null;
-    toast(result.summary.duplicate ? "Duplicate import hash detected. Discarded." : "Import completed successfully.");
+    toast(result.summary.duplicate && !result.summary.duplicateAsNew ? "This workbook was already imported. No distribution rows were added." : `Import complete: ${Number(result.summary.insertedDistributions || 0)} new, ${Number(result.summary.updatedDistributions || 0)} updated, ${Number(result.summary.skippedUnchangedDistributions || 0)} unchanged rows skipped${Number(result.summary.employeeIdentityReviewCount || 0) ? `; ${result.summary.employeeIdentityReviewCount} employee identity case(s) staged for review` : ""}.`);
   } catch (error) {
     stopProgress();
     showImportError(error.message || "Import failed.");
@@ -232,15 +308,3 @@ document.getElementById("commitImportBtn")?.addEventListener("click", async () =
     document.getElementById("commitImportBtn").disabled = false;
   }
 });
-
-if (window.uniformManager && window.uniformManager.onImportProgress) {
-  window.uniformManager.onImportProgress((data) => {
-    if (data.operationTitle || !progressActive) startProgress({
-      title: data.operationTitle || "Processing Request",
-      description: data.operationDescription || "Working with your local application data.",
-      kicker: data.operationKicker || "SYSTEM TASK",
-      immediate: true,
-    });
-    updateProgress(data);
-  });
-}

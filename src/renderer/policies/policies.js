@@ -3,11 +3,16 @@ let actualPriceDraftRows = [];
 let pendingActualPriceImport = null;
 let actualPriceLoadPromise = null;
 let actualPricesEditMode = false;
+let actualPriceBulkDrafts = new Map();
+let actualPriceBulkApplied = new Set();
+let actualPriceBulkSelectedKey = null;
+let actualPriceBulkSearch = '';
+let actualPriceBulkSaving = false;
 let selectedAnnualBulkYear = null;
 let annualBulkDrafts = new Map();
 let annualBulkAppliedDrafts = new Set();
 let annualBulkItemRows = new Map();
-let selectedAnnualBulkItemKey = null;
+let annualBulkSelectedKeys = new Set();
 let annualBulkSearch = "";
 let annualBulkSaving = false;
 
@@ -39,12 +44,10 @@ function requireEntitlementOption(input, type, label) {
   return input.value;
 }
 
-function annualPolicyKey(itemName) { return String(itemName || '').trim().toLocaleLowerCase(); }
+function annualPolicyKey(itemName) { return AnnualBulkEditorModel.itemKey(itemName); }
 
 function annualPolicyDraftKey(itemName, policy) {
-  return policy?.id !== null && policy?.id !== undefined
-    ? `policy:${policy.id}`
-    : `item:${annualPolicyKey(itemName)}`;
+  return AnnualBulkEditorModel.rowKey(itemName, policy);
 }
 
 function annualPolicyDraftValue(row) {
@@ -63,17 +66,27 @@ function annualBulkHasUnsavedChanges() {
 function renderAnnualBulkItemList() {
   const list = document.getElementById('annualBulkItemList');
   if (!list) return;
+  const focusedItemKey = document.activeElement?.dataset?.annualBulkSelect || null;
   const query = annualBulkSearch.trim().toLocaleLowerCase();
-  const rows = [...annualBulkItemRows.values()].filter((row) => row.item_name.toLocaleLowerCase().includes(query));
+  const rows = AnnualBulkEditorModel.filterRows([...annualBulkItemRows.values()], query);
   list.innerHTML = rows.map((row) => {
     const changed = annualPolicyDraftChanged(row);
-    const draftState = changed ? (annualBulkAppliedDrafts.has(row.key) ? 'Applied to draft' : 'Needs Apply') : '';
-    return `<button type="button" class="annual-bulk-item-option${selectedAnnualBulkItemKey === row.key ? ' selected' : ''}" role="option" aria-selected="${selectedAnnualBulkItemKey === row.key}"${selectedAnnualBulkItemKey === row.key ? ' aria-current="true"' : ''} data-annual-bulk-select="${escapeHtml(row.key)}">
+    const checked = annualBulkSelectedKeys.has(row.key);
+    return `<label class="annual-bulk-item-option${checked ? ' selected' : ''}" data-annual-bulk-row="${escapeHtml(row.key)}">
+      <input type="checkbox" data-annual-bulk-select="${escapeHtml(row.key)}"${checked ? ' checked' : ''}${annualBulkSaving ? ' disabled' : ''} aria-label="Select ${escapeHtml(row.item_name)}" />
       <span class="annual-bulk-item-name">${escapeHtml(row.item_name)}</span>
-      <span class="annual-bulk-item-values"><span>Current: ${Number(row.policy?.allowed_quantity || 0)}</span>${changed ? `<strong>${escapeHtml(annualPolicyDraftValue(row))} · ${draftState}</strong>` : ''}</span>
-    </button>`;
+      <span class="annual-bulk-item-values"><span>Current: ${Number(row.policy?.allowed_quantity || 0)}</span>${changed ? `<strong>Staged: ${escapeHtml(annualPolicyDraftValue(row))}</strong>` : '<span>Unchanged</span>'}</span>
+    </label>`;
   }).join('') || `<div class="annual-bulk-empty">${query ? 'No recognized items match this search.' : 'No recognized items are available for this financial year.'}</div>`;
-
+  if (focusedItemKey) {
+    [...list.querySelectorAll('[data-annual-bulk-select]')]
+      .find((checkbox) => checkbox.dataset.annualBulkSelect === focusedItemKey)?.focus();
+  }
+  const matchingSelected = rows.filter((row) => annualBulkSelectedKeys.has(row.key)).length;
+  const selectMatching = document.getElementById('annualBulkSelectMatchingBtn');
+  if (selectMatching) selectMatching.disabled = annualBulkSaving || rows.length === 0 || matchingSelected === rows.length;
+  const selectedCount = document.getElementById('annualBulkSelectedCount');
+  if (selectedCount) selectedCount.textContent = `${annualBulkSelectedKeys.size} item${annualBulkSelectedKeys.size === 1 ? '' : 's'} selected`;
 }
 
 function updateAnnualBulkDraftSummary() {
@@ -81,33 +94,25 @@ function updateAnnualBulkDraftSummary() {
   const save = document.getElementById('annualBulkSaveBtn');
   if (!summary || !save) return;
   const changed = [...annualBulkItemRows.values()].filter(annualPolicyDraftChanged);
-  const unapplied = changed.filter((row) => !annualBulkAppliedDrafts.has(row.key));
   summary.textContent = changed.length
-    ? `${changed.length} item change(s) staged${unapplied.length ? ` · Apply ${unapplied.length} pending quantity edit(s) before saving` : ''}.`
+    ? `${changed.length} item change(s) staged for FY ${selectedAnnualBulkYear}.`
     : 'No changes staged.';
-  save.disabled = annualBulkSaving || changed.length === 0 || unapplied.length > 0;
+  save.disabled = annualBulkSaving || changed.length === 0;
   document.getElementById('annualBulkCancelBtn')?.toggleAttribute('disabled', annualBulkSaving);
   document.getElementById('annualBulkCloseBtn')?.toggleAttribute('disabled', annualBulkSaving);
+  document.getElementById('annualBulkSearch')?.toggleAttribute('disabled', annualBulkSaving);
+  document.getElementById('annualBulkQuantityInput')?.toggleAttribute('disabled', annualBulkSaving);
+  document.getElementById('annualBulkApplySelectedBtn')?.toggleAttribute('disabled', annualBulkSaving || annualBulkSelectedKeys.size === 0);
+  document.getElementById('annualBulkClearSelectionBtn')?.toggleAttribute('disabled', annualBulkSaving || annualBulkSelectedKeys.size === 0);
 }
 
 function renderAnnualBulkSelection() {
-  const row = annualBulkItemRows.get(selectedAnnualBulkItemKey);
-  const empty = document.getElementById('annualBulkSelectionEmpty');
-  const form = document.getElementById('annualBulkItemForm');
-  if (!empty || !form) return;
-  empty.hidden = Boolean(row);
-  form.hidden = !row;
-  if (!row) return;
-  document.getElementById('annualBulkSelectedItem').textContent = row.item_name;
-  document.getElementById('annualBulkCurrentQuantity').textContent = Number(row.policy?.allowed_quantity || 0);
-  const input = document.getElementById('annualBulkQuantityInput');
-  input.value = annualPolicyDraftValue(row);
-  const itemStatus = document.getElementById('annualBulkItemDraftStatus');
-  const changed = annualPolicyDraftChanged(row);
-  if (itemStatus) itemStatus.textContent = !changed
-    ? 'No unsaved change for this item.'
-    : annualBulkAppliedDrafts.has(row.key) ? 'Quantity applied to this session draft; not saved yet.' : 'Unsaved edit retained. Apply this quantity before saving.';
   renderAnnualBulkItemList();
+  const selected = [...annualBulkSelectedKeys].map((key) => annualBulkItemRows.get(key)).filter(Boolean);
+  const selectedSummary = document.getElementById('annualBulkSelectedSummary');
+  if (selectedSummary) selectedSummary.textContent = selected.length
+    ? `${selected.length} selected. Applying the common quantity will stage it for every selected item.`
+    : 'Select one or more items, then apply one common quantity to the selection.';
   updateAnnualBulkDraftSummary();
 }
 
@@ -119,7 +124,9 @@ function renderAnnualBulkEditor() {
   select.innerHTML = years.map((year) => `<option value="${year}">FY ${year}-${String((year + 1) % 100).padStart(2, '0')}</option>`).join('');
   select.value = selectedAnnualBulkYear === null ? '' : String(selectedAnnualBulkYear);
 
-  const knownItems = entitlementOptionValues('items');
+  const knownItems = [...new Map(entitlementOptionValues('items')
+    .map((name) => [annualPolicyKey(name), String(name || '').trim()])
+    .filter(([key, name]) => key && name)).values()];
   const existing = new Map((state.annualPolicies || [])
     .filter((row) => Number(row.financial_year) === Number(selectedAnnualBulkYear))
     .map((row) => [annualPolicyKey(row.item_name), row]));
@@ -128,7 +135,8 @@ function renderAnnualBulkEditor() {
     const key = annualPolicyDraftKey(itemName, policy);
     return [key, { key, item_name: itemName, policy }];
   }));
-  if (!annualBulkItemRows.has(selectedAnnualBulkItemKey)) selectedAnnualBulkItemKey = annualBulkItemRows.keys().next().value || null;
+  const availableKeys = new Set(annualBulkItemRows.keys());
+  annualBulkSelectedKeys = new Set([...annualBulkSelectedKeys].filter((key) => availableKeys.has(key)));
   document.getElementById('annualBulkDownloadBtn').disabled = years.length === 0 || knownItems.length === 0;
   document.getElementById('annualBulkUploadBtn').disabled = years.length === 0 || knownItems.length === 0;
   const status = document.getElementById('annualBulkStatus');
@@ -142,6 +150,8 @@ function openAnnualBulkModal({ keepDrafts = false } = {}) {
   if (!keepDrafts) {
     annualBulkDrafts.clear();
     annualBulkAppliedDrafts.clear();
+    annualBulkSelectedKeys.clear();
+    annualBulkSearch = '';
   }
   renderAnnualBulkEditor();
   const modal = document.getElementById('annualBulkModal');
@@ -158,7 +168,7 @@ function closeAnnualBulkModal({ force = false } = {}) {
   if (!force && annualBulkHasUnsavedChanges() && !confirm('Discard all unsaved annual quantity edits?')) return false;
   annualBulkDrafts.clear();
   annualBulkAppliedDrafts.clear();
-  selectedAnnualBulkItemKey = null;
+  annualBulkSelectedKeys.clear();
   annualBulkSearch = '';
   const modal = document.getElementById('annualBulkModal');
   modal?.classList.remove('show');
@@ -172,9 +182,7 @@ function closeAnnualBulkModal({ force = false } = {}) {
 }
 
 function validateAnnualBulkQuantity(rawValue, itemName) {
-  const value = rawValue === '' || rawValue === null || rawValue === undefined ? NaN : Number(rawValue);
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${itemName}: enter a non-negative whole number.`);
-  return value;
+  return AnnualBulkEditorModel.parseQuantity(rawValue, itemName);
 }
 
 async function loadActualPriceData(force = false) {
@@ -206,8 +214,85 @@ function renderActualPriceTable() {
       ? `<td><span>${escapeHtml(row.item_name)}</span></td>`
       : `<td><select class="actual-price-item" aria-label="Select item"><option value="">Select item…</option>${catalog.map((item) => `<option value="${escapeHtml(item)}" ${item.toLowerCase() === row.item_name.toLowerCase() ? 'selected' : ''}>${escapeHtml(item)}</option>`).join('')}</select></td>`;
     const disabled = actualPricesEditMode ? '' : 'disabled';
-    return `<tr data-actual-price-index="${index}" style="${matches ? '' : 'display:none;'}">${itemCell.replace('<select ', `<select ${disabled} `)}<td><input class="actual-price-value" type="number" min="0" step="0.01" required ${disabled} value="${escapeHtml(row.actual_price)}" aria-label="Actual Price for ${escapeHtml(row.item_name || 'new item')}"></td><td>${row.existing ? 'Configured' : 'New'}</td><td>${row.existing ? '—' : `<button type="button" class="secondary" data-remove-actual-price-row ${actualPricesEditMode ? '' : 'disabled'}>Remove</button>`}</td></tr>`;
+    return `<tr data-actual-price-index="${index}" style="${matches ? '' : 'display:none;'}">${itemCell.replace('<select ', `<select ${disabled} `)}<td><input class="actual-price-value" type="number" min="0" step="0.01" required ${disabled} value="${escapeHtml(row.actual_price)}" aria-label="Actual Price for ${escapeHtml(row.item_name || 'new item')}"></td><td>${row.existing ? 'Configured' : 'New'}</td><td>${row.existing ? `<button type="button" class="danger" data-delete-actual-price="${escapeHtml(row.item_name)}">Delete</button>` : `<button type="button" class="secondary" data-remove-actual-price-row ${actualPricesEditMode ? '' : 'disabled'}>Remove</button>`}</td></tr>`;
   }).join('') || `<tr><td colspan="4" class="muted">No Actual Prices configured yet. Use Add Item Price or Bulk Import Actual Prices.</td></tr>`;
+}
+
+function actualPriceBulkRows() {
+  const prices = new Map((actualPriceData?.prices || []).map((row) => [AnnualBulkEditorModel.itemKey(row.item_name), Number(row.actual_price)]));
+  return (actualPriceData?.items || []).map((itemName) => ({
+    key: AnnualBulkEditorModel.itemKey(itemName),
+    item_name: itemName,
+    current: prices.has(AnnualBulkEditorModel.itemKey(itemName)) ? prices.get(AnnualBulkEditorModel.itemKey(itemName)) : null,
+  }));
+}
+
+function actualPriceBulkChanged(row) {
+  if (!actualPriceBulkDrafts.has(row.key)) return false;
+  const draft = actualPriceBulkDrafts.get(row.key);
+  return row.current === null || Number(draft) !== row.current;
+}
+
+function renderActualPriceBulkList(rows) {
+  const list = document.getElementById('actualPriceBulkList');
+  if (!list) return;
+  const filtered = AnnualBulkEditorModel.filterRows(rows, actualPriceBulkSearch);
+  if (actualPriceBulkSelectedKey && !filtered.some((row) => row.key === actualPriceBulkSelectedKey)) actualPriceBulkSelectedKey = null;
+  list.innerHTML = filtered.map((row) => {
+    const changed = actualPriceBulkChanged(row);
+    return `<button type="button" class="annual-bulk-item-option${row.key === actualPriceBulkSelectedKey ? ' selected' : ''}" role="option" aria-selected="${row.key === actualPriceBulkSelectedKey}" data-actual-price-bulk-select="${escapeHtml(row.key)}"><span class="annual-bulk-item-name">${escapeHtml(row.item_name)}</span><span class="annual-bulk-item-values"><span>Current: ${row.current === null ? 'Not configured' : formatCompactMoney(row.current)}</span>${changed ? `<strong>${escapeHtml(actualPriceBulkDrafts.get(row.key))} · ${actualPriceBulkApplied.has(row.key) ? 'Applied to draft' : 'Needs Apply'}</strong>` : ''}</span></button>`;
+  }).join('') || `<div class="annual-bulk-empty">${actualPriceBulkSearch ? 'No recognized items match this search.' : 'No recognized items are available.'}</div>`;
+}
+
+function renderActualPriceBulkEditor() {
+  const rows = actualPriceBulkRows();
+  actualPriceBulkSelectedKey = AnnualBulkEditorModel.reconcileVisibleSelection(rows, actualPriceBulkSearch, actualPriceBulkSelectedKey);
+  const row = rows.find((entry) => entry.key === actualPriceBulkSelectedKey);
+  const empty = document.getElementById('actualPriceBulkEmpty');
+  const form = document.getElementById('actualPriceBulkForm');
+  if (!empty || !form) return;
+  empty.hidden = Boolean(row);
+  form.hidden = !row;
+  if (row) {
+    document.getElementById('actualPriceBulkSelectedItem').textContent = row.item_name;
+    document.getElementById('actualPriceBulkCurrent').textContent = row.current === null ? 'Not configured' : formatCompactMoney(row.current);
+    document.getElementById('actualPriceBulkInput').value = actualPriceBulkDrafts.has(row.key) ? actualPriceBulkDrafts.get(row.key) : row.current === null ? '' : String(row.current);
+    const changed = actualPriceBulkChanged(row);
+    document.getElementById('actualPriceBulkDraftStatus').textContent = !changed ? 'No unsaved change for this item.' : actualPriceBulkApplied.has(row.key) ? 'Price applied to this session draft; not saved yet.' : 'Unsaved edit retained. Apply this price before saving.';
+  }
+  renderActualPriceBulkList(rows);
+  const changed = rows.filter(actualPriceBulkChanged);
+  const unapplied = changed.filter((entry) => !actualPriceBulkApplied.has(entry.key));
+  document.getElementById('actualPriceBulkSummary').textContent = changed.length ? `${changed.length} price change(s) staged${unapplied.length ? ` · Apply ${unapplied.length} pending price edit(s) before saving` : ''}.` : 'No changes staged.';
+  document.getElementById('actualPriceBulkSave').disabled = actualPriceBulkSaving || changed.length === 0 || unapplied.length > 0;
+  document.getElementById('actualPriceBulkClose').disabled = actualPriceBulkSaving;
+  document.getElementById('actualPriceBulkCancel').disabled = actualPriceBulkSaving;
+}
+
+async function openActualPriceBulkEditor() {
+  await loadActualPriceData(true);
+  actualPriceBulkDrafts.clear();
+  actualPriceBulkApplied.clear();
+  actualPriceBulkSelectedKey = null;
+  actualPriceBulkSearch = '';
+  document.getElementById('actualPriceBulkSearch').value = '';
+  document.getElementById('actualPriceBulkErrors').hidden = true;
+  renderActualPriceBulkEditor();
+  const backdrop = document.getElementById('actualPriceBulkBackdrop');
+  backdrop.classList.add('show');
+  backdrop.setAttribute('aria-hidden', 'false');
+}
+
+function closeActualPriceBulkEditor(force = false) {
+  if (actualPriceBulkSaving) return;
+  const hasChanges = actualPriceBulkRows().some(actualPriceBulkChanged);
+  if (!force && hasChanges && !confirm('Discard unsaved Actual Price changes?')) return;
+  const backdrop = document.getElementById('actualPriceBulkBackdrop');
+  backdrop.classList.remove('show');
+  backdrop.setAttribute('aria-hidden', 'true');
+  actualPriceBulkDrafts.clear();
+  actualPriceBulkApplied.clear();
+  actualPriceBulkSelectedKey = null;
 }
 
 async function exportActualPriceFile(kind) {
@@ -365,7 +450,7 @@ document.getElementById('annualBulkFinancialYear')?.addEventListener('change', (
   selectedAnnualBulkYear = Number(event.target.value) || null;
   annualBulkDrafts.clear();
   annualBulkAppliedDrafts.clear();
-  selectedAnnualBulkItemKey = null;
+  annualBulkSelectedKeys.clear();
   document.getElementById('annualBulkErrors').hidden = true;
   renderAnnualBulkEditor();
 });
@@ -377,60 +462,65 @@ document.getElementById('annualBulkEditBtn')?.addEventListener('click', () => {
 
 document.getElementById('annualBulkSearch')?.addEventListener('input', (event) => {
   annualBulkSearch = event.target.value;
-  renderAnnualBulkItemList();
+  renderAnnualBulkSelection();
 });
 
-document.getElementById('annualBulkItemList')?.addEventListener('click', (event) => {
-  const option = event.target.closest('[data-annual-bulk-select]');
-  if (!option) return;
-  selectedAnnualBulkItemKey = option.dataset.annualBulkSelect;
+document.getElementById('annualBulkItemList')?.addEventListener('change', (event) => {
+  const checkbox = event.target.closest('[data-annual-bulk-select]');
+  if (!checkbox || annualBulkSaving) return;
+  annualBulkSelectedKeys = AnnualBulkEditorModel.setSelected(
+    annualBulkSelectedKeys, checkbox.dataset.annualBulkSelect, checkbox.checked,
+  );
   document.getElementById('annualBulkErrors').hidden = true;
   renderAnnualBulkSelection();
 });
 
-document.getElementById('annualBulkQuantityInput')?.addEventListener('input', (event) => {
-  const row = annualBulkItemRows.get(selectedAnnualBulkItemKey);
-  if (!row) return;
-  annualBulkDrafts.set(row.key, event.target.value);
-  annualBulkAppliedDrafts.delete(row.key);
-  const changed = annualPolicyDraftChanged(row);
-  document.getElementById('annualBulkItemDraftStatus').textContent = changed
-    ? 'Unsaved edit retained. Apply this quantity before saving.'
-    : 'No unsaved change for this item.';
-  renderAnnualBulkItemList();
-  updateAnnualBulkDraftSummary();
+document.getElementById('annualBulkSelectMatchingBtn')?.addEventListener('click', () => {
+  if (annualBulkSaving) return;
+  annualBulkSelectedKeys = AnnualBulkEditorModel.selectMatching(
+    annualBulkSelectedKeys, [...annualBulkItemRows.values()], annualBulkSearch,
+  );
+  renderAnnualBulkSelection();
 });
 
-document.getElementById('annualBulkItemForm')?.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const row = annualBulkItemRows.get(selectedAnnualBulkItemKey);
+document.getElementById('annualBulkClearSelectionBtn')?.addEventListener('click', () => {
+  if (annualBulkSaving) return;
+  annualBulkSelectedKeys.clear();
+  renderAnnualBulkSelection();
+});
+
+function applyAnnualBulkQuantityToSelection() {
   const input = document.getElementById('annualBulkQuantityInput');
   const errorBox = document.getElementById('annualBulkErrors');
-  if (!row) return;
+  if (annualBulkSaving) return false;
   try {
-    const value = validateAnnualBulkQuantity(input.value, row.item_name);
-    annualBulkDrafts.set(row.key, String(value));
-    annualBulkAppliedDrafts.add(row.key);
+    const result = AnnualBulkEditorModel.applyCommonQuantity(
+      annualBulkDrafts, annualBulkAppliedDrafts, annualBulkSelectedKeys, annualBulkItemRows, input.value,
+    );
     errorBox.hidden = true;
-    document.getElementById('annualBulkItemDraftStatus').textContent = 'Quantity applied to this session draft; not saved yet.';
+    const status = document.getElementById('annualBulkSelectedSummary');
+    if (status) status.textContent = `Staged quantity ${result.quantity} for ${result.count} selected item(s). Search and select more items to stage another group.`;
     renderAnnualBulkItemList();
     updateAnnualBulkDraftSummary();
+    return true;
   } catch (error) {
     errorBox.textContent = error.message;
     errorBox.hidden = false;
     input.focus();
+    return false;
   }
+}
+
+document.getElementById('annualBulkApplySelectedBtn')?.addEventListener('click', applyAnnualBulkQuantityToSelection);
+
+document.getElementById('annualBulkQuantityInput')?.addEventListener('keydown', (event) => {
+  AnnualBulkEditorModel.applyOnEnter(event, applyAnnualBulkQuantityToSelection);
 });
 
 document.getElementById('annualBulkSaveBtn')?.addEventListener('click', async () => {
+  if (annualBulkSaving) return;
   const errorBox = document.getElementById('annualBulkErrors');
   const changedRows = [...annualBulkItemRows.values()].filter(annualPolicyDraftChanged);
-  const unapplied = changedRows.filter((row) => !annualBulkAppliedDrafts.has(row.key));
-  if (unapplied.length) {
-    errorBox.textContent = `Apply the quantity for: ${unapplied.map((row) => row.item_name).join(', ')}.`;
-    errorBox.hidden = false;
-    return;
-  }
   if (!changedRows.length) {
     errorBox.textContent = 'No quantities have changed.';
     errorBox.hidden = false;
@@ -535,26 +625,133 @@ document.getElementById('annualBulkCsvInput')?.addEventListener('change', async 
 
 document.getElementById('actualPriceSearch')?.addEventListener('input', renderActualPriceTable);
 document.getElementById('bulkEditActualPrices')?.addEventListener('click', () => {
-  actualPricesEditMode = !actualPricesEditMode;
-  const button = document.getElementById('bulkEditActualPrices');
-  if (button) button.textContent = actualPricesEditMode ? 'Stop Editing' : 'Bulk Edit';
-  const save = document.getElementById('saveActualPrices');
-  if (save) save.disabled = !actualPricesEditMode;
-  const status = document.getElementById('actualPricesStatus');
-  if (status) status.textContent = actualPricesEditMode ? 'Edit multiple prices, then select Save Changes.' : 'Bulk edit cancelled.';
-  renderActualPriceTable();
+  openActualPriceBulkEditor().catch((error) => {
+    const status = document.getElementById('actualPricesStatus');
+    if (status) status.textContent = error.message || 'Could not open Actual Price bulk editor.';
+  });
 });
 document.getElementById('addActualPriceRow')?.addEventListener('click', async () => {
   try { await loadActualPriceData(); actualPricesEditMode = true; document.getElementById('bulkEditActualPrices').textContent = 'Stop Editing'; document.getElementById('saveActualPrices').disabled = false; actualPriceDraftRows.push({ item_name: '', actual_price: '', existing: false }); renderActualPriceTable(); }
   catch (error) { showImportError(error.message || 'Could not load item options.'); }
 });
 document.getElementById('actualPriceRows')?.addEventListener('click', (event) => {
+  const deleteButton = event.target.closest('[data-delete-actual-price]');
+  if (deleteButton) {
+    const itemName = deleteButton.dataset.deleteActualPrice;
+    if (!confirm(`Delete the Actual Price for ${itemName}? The recognized item and its policies and history will remain.`)) return;
+    deleteButton.disabled = true;
+    window.uniformManager.deleteActualItemPrice(itemName).then((result) => {
+      actualPriceData = result.data;
+      actualPriceDraftRows = (actualPriceData.prices || []).map((row) => ({ item_name: row.item_name, actual_price: String(row.actual_price), existing: true }));
+      renderActualPriceTable();
+      const status = document.getElementById('actualPricesStatus');
+      if (status) status.textContent = `Actual Price for ${itemName} deleted.`;
+      if (typeof toast === 'function') toast(`Actual Price deleted for ${itemName}.`);
+    }).catch((error) => {
+      deleteButton.disabled = false;
+      const status = document.getElementById('actualPricesStatus');
+      if (status) status.textContent = error.message || `Could not delete Actual Price for ${itemName}.`;
+    });
+    return;
+  }
   if (!actualPricesEditMode) return;
   const button = event.target.closest('[data-remove-actual-price-row]');
   if (!button) return;
   const row = button.closest('tr');
   actualPriceDraftRows.splice(Number(row.dataset.actualPriceIndex), 1);
   renderActualPriceTable();
+});
+
+document.getElementById('actualPriceBulkSearch')?.addEventListener('input', (event) => {
+  actualPriceBulkSearch = event.target.value;
+  renderActualPriceBulkEditor();
+});
+document.getElementById('actualPriceBulkList')?.addEventListener('click', (event) => {
+  const option = event.target.closest('[data-actual-price-bulk-select]');
+  if (!option) return;
+  actualPriceBulkSelectedKey = option.dataset.actualPriceBulkSelect;
+  document.getElementById('actualPriceBulkErrors').hidden = true;
+  renderActualPriceBulkEditor();
+});
+document.getElementById('actualPriceBulkInput')?.addEventListener('input', (event) => {
+  if (!actualPriceBulkSelectedKey) return;
+  actualPriceBulkDrafts.set(actualPriceBulkSelectedKey, event.target.value);
+  actualPriceBulkApplied.delete(actualPriceBulkSelectedKey);
+  renderActualPriceBulkEditor();
+});
+function applyActualPriceBulkValue() {
+  const row = actualPriceBulkRows().find((entry) => entry.key === actualPriceBulkSelectedKey);
+  const input = document.getElementById('actualPriceBulkInput');
+  const error = document.getElementById('actualPriceBulkErrors');
+  if (!row) {
+    error.textContent = 'Select an item from the search results first.';
+    error.hidden = false;
+    return false;
+  }
+  try {
+    const value = AnnualBulkEditorModel.parsePrice(input.value, row.item_name);
+    actualPriceBulkDrafts.set(row.key, String(value));
+    actualPriceBulkApplied.add(row.key);
+    error.hidden = true;
+    renderActualPriceBulkEditor();
+    return true;
+  } catch (reason) {
+    error.textContent = reason.message;
+    error.hidden = false;
+    input.focus();
+    return false;
+  }
+}
+document.getElementById('actualPriceBulkForm')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  applyActualPriceBulkValue();
+});
+document.getElementById('actualPriceBulkInput')?.addEventListener('keydown', (event) => {
+  AnnualBulkEditorModel.applyOnEnter(event, applyActualPriceBulkValue);
+});
+document.getElementById('actualPriceBulkSave')?.addEventListener('click', async () => {
+  const error = document.getElementById('actualPriceBulkErrors');
+  const changed = actualPriceBulkRows().filter(actualPriceBulkChanged);
+  const unapplied = changed.filter((row) => !actualPriceBulkApplied.has(row.key));
+  if (unapplied.length) {
+    error.textContent = `Apply the price for: ${unapplied.map((row) => row.item_name).join(', ')}.`;
+    error.hidden = false;
+    return;
+  }
+  if (!changed.length) return;
+  let rows;
+  try {
+    rows = changed.map((row) => ({ item_name: row.item_name, actual_price: AnnualBulkEditorModel.parsePrice(actualPriceBulkDrafts.get(row.key), row.item_name) }));
+  } catch (reason) {
+    error.textContent = reason.message;
+    error.hidden = false;
+    return;
+  }
+  actualPriceBulkSaving = true;
+  renderActualPriceBulkEditor();
+  try {
+    const result = await window.uniformManager.saveActualItemPrices(rows);
+    actualPriceData = result.data;
+    actualPriceDraftRows = (actualPriceData.prices || []).map((row) => ({ item_name: row.item_name, actual_price: String(row.actual_price), existing: true }));
+    actualPriceBulkDrafts.clear();
+    actualPriceBulkApplied.clear();
+    actualPriceBulkSaving = false;
+    renderActualPriceTable();
+    closeActualPriceBulkEditor(true);
+    const status = document.getElementById('actualPricesStatus');
+    if (status) status.textContent = `Saved ${result.inserted} new, ${result.updated} updated, and ${result.skipped} unchanged Actual Price record(s).`;
+    if (typeof toast === 'function') toast('Actual Prices saved. Deduction Rates were not changed.');
+  } catch (reason) {
+    actualPriceBulkSaving = false;
+    error.textContent = reason.message || 'Could not save Actual Prices. Your staged changes are preserved.';
+    error.hidden = false;
+    renderActualPriceBulkEditor();
+  }
+});
+document.getElementById('actualPriceBulkClose')?.addEventListener('click', () => closeActualPriceBulkEditor());
+document.getElementById('actualPriceBulkCancel')?.addEventListener('click', () => closeActualPriceBulkEditor());
+document.getElementById('actualPriceBulkBackdrop')?.addEventListener('click', (event) => {
+  if (event.target.id === 'actualPriceBulkBackdrop') closeActualPriceBulkEditor();
 });
 document.getElementById('actualPriceRows')?.addEventListener('change', (event) => {
   const row = event.target.closest('tr[data-actual-price-index]');
