@@ -1,0 +1,29 @@
+{
+  "appId": "com.yourcompany.uniformmanager",
+  "productName": "Uniform Manager ERP",
+  "directories": {
+    "buildResources": "build",
+    "output": "C:/Users/newbi/AppData/Local/UniformManagerStoreBuild"
+  },
+  "files": [
+    "src/**/*",
+    "package.json"
+  ],
+  "asar": true,
+  "forceCodeSigning": false,
+  "win": {
+    "icon": "build/icon.ico",
+    "target": [
+      {
+        "target": "appx",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "appx": {
+    "identityName": "rmp7439.UniformManagerERP",
+    "publisher": "CN=5BB676D8-528D-4FBF-8481-9FD90CB8C2DC",
+    "publisherDisplayName": "rmp7439",
+    "displayName": "Uniform Manager ERP"
+  }
+}
