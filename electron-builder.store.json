@@ -3,7 +3,7 @@
   "productName": "Uniform Manager ERP",
   "directories": {
     "buildResources": "build",
-    "output": "C:/Users/newbi/AppData/Local/UniformManagerStoreBuild"
+    "output": "C:/Users/newbi/AppData/Local/UniformManagerStoreBuild-v1.1.1"
   },
   "files": [
     "src/**/*",

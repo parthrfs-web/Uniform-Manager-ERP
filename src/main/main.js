@@ -54,7 +54,7 @@ function createWindow() {
         title: "Uniform Manager",
         
         // Icon path matching the build folder from package.json
-        icon: path.join(__dirname, '../../build/icon.ico'), 
+        icon: path.join(__dirname, '../renderer/assets/logo.png'),
         
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
