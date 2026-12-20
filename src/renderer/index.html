@@ -38,11 +38,7 @@
         <button class="nav-button" data-view="deductions">Salary Deductions</button>
         
         <div class="nav-header">Analytics Reports</div>
-        <button class="nav-button" data-view="analytics_monthly">Monthly Report</button>
-        <button class="nav-button" data-view="analytics_yearly">Yearly Report</button>
-        <button class="nav-button" data-view="analytics_unit">Unit Wise Report</button>
-        <button class="nav-button" data-view="analytics_item">Item Wise Report</button>
-        <button class="nav-button" data-view="analytics_employee">Employee Wise Report</button>
+        <button class="nav-button" data-view="analytics_monthly">Uniform Report</button>
         <!-- FIXED: Replaced <a> tag with proper nav-button for consistent styling and routing -->
         <button class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
         <button class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
@@ -645,6 +641,15 @@
       <!-- Analytics: Monthly Report -->
       <section class="view" id="analytics_monthly">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
+            <label style="display: grid; gap: 6px; max-width: 320px; margin-bottom: 14px;">Report type
+                <select data-uniform-report-mode>
+                    <option value="analytics_monthly" selected>Monthly</option>
+                    <option value="analytics_yearly">Yearly</option>
+                    <option value="analytics_unit">Unit Wise</option>
+                    <option value="analytics_item">Item Wise</option>
+                    <option value="analytics_employee">Employee Wise</option>
+                </select>
+            </label>
             <form id="form_analytics_monthly" class="analytics-form">
                 <div class="primary-filters">
                     <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
@@ -688,6 +693,15 @@
       <!-- Analytics: Yearly Report -->
       <section class="view" id="analytics_yearly">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
+            <label style="display: grid; gap: 6px; max-width: 320px; margin-bottom: 14px;">Report type
+                <select data-uniform-report-mode>
+                    <option value="analytics_monthly">Monthly</option>
+                    <option value="analytics_yearly" selected>Yearly</option>
+                    <option value="analytics_unit">Unit Wise</option>
+                    <option value="analytics_item">Item Wise</option>
+                    <option value="analytics_employee">Employee Wise</option>
+                </select>
+            </label>
             <form id="form_analytics_yearly" class="analytics-form">
                 <div class="primary-filters">
                     <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
@@ -720,6 +734,15 @@
       <!-- Analytics: Unit Wise Report -->
       <section class="view" id="analytics_unit">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
+            <label style="display: grid; gap: 6px; max-width: 320px; margin-bottom: 14px;">Report type
+                <select data-uniform-report-mode>
+                    <option value="analytics_monthly">Monthly</option>
+                    <option value="analytics_yearly">Yearly</option>
+                    <option value="analytics_unit" selected>Unit Wise</option>
+                    <option value="analytics_item">Item Wise</option>
+                    <option value="analytics_employee">Employee Wise</option>
+                </select>
+            </label>
             <form id="form_analytics_unit" class="analytics-form">
                 <div class="primary-filters">
                     <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
@@ -759,6 +782,15 @@
       <!-- Analytics: Item Wise Report -->
       <section class="view" id="analytics_item">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
+            <label style="display: grid; gap: 6px; max-width: 320px; margin-bottom: 14px;">Report type
+                <select data-uniform-report-mode>
+                    <option value="analytics_monthly">Monthly</option>
+                    <option value="analytics_yearly">Yearly</option>
+                    <option value="analytics_unit">Unit Wise</option>
+                    <option value="analytics_item" selected>Item Wise</option>
+                    <option value="analytics_employee">Employee Wise</option>
+                </select>
+            </label>
             <form id="form_analytics_item" class="analytics-form">
                 <div class="primary-filters">
                     <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
@@ -798,6 +830,15 @@
       <!-- Analytics: Employee Wise Report -->
       <section class="view" id="analytics_employee">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
+            <label style="display: grid; gap: 6px; max-width: 320px; margin-bottom: 14px;">Report type
+                <select data-uniform-report-mode>
+                    <option value="analytics_monthly">Monthly</option>
+                    <option value="analytics_yearly">Yearly</option>
+                    <option value="analytics_unit">Unit Wise</option>
+                    <option value="analytics_item">Item Wise</option>
+                    <option value="analytics_employee" selected>Employee Wise</option>
+                </select>
+            </label>
             <form id="form_analytics_employee" class="analytics-form">
                 <div class="primary-filters">
                     <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (Optional)" />

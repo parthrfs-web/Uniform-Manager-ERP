@@ -4,6 +4,14 @@
   const results = document.getElementById("globalNavSearchResults");
   if (!input || !shell || !results) return;
 
+  const uniformReportSearchAliases = {
+    analytics_monthly: ["monthly", "monthly report", "monthly analytics"],
+    analytics_yearly: ["yearly", "yearly report", "annual report", "yearly analytics"],
+    analytics_unit: ["unit wise report", "unit wise analytics", "unit report", "client report"],
+    analytics_item: ["item wise report", "item wise analytics", "item report", "product report"],
+    analytics_employee: ["employee wise report", "employee wise analytics", "employee report", "staff report"],
+  };
+
   const aliasesByRoute = {
     dashboard: ["home", "overview", "start"],
     import: ["excel", "workbook", "upload", "spreadsheet"],
@@ -15,11 +23,7 @@
     deductions: ["payroll register", "payroll", "salary", "deduction", "recovery"],
     correction: ["correction centre", "correct", "edit decision"],
     correction_history: ["correction history", "history", "audit", "correction audit"],
-    analytics_monthly: ["report", "monthly", "analytics"],
-    analytics_yearly: ["report", "yearly", "annual report", "analytics"],
-    analytics_unit: ["report", "unit report", "client report", "analytics"],
-    analytics_item: ["report", "item report", "product report", "analytics"],
-    analytics_employee: ["report", "employee report", "staff report", "analytics"],
+    analytics_monthly: ["report", "analytics", ...Object.values(uniformReportSearchAliases).flat()],
     analytics_payroll_summary: ["payroll deduction summary", "report", "payroll", "deduction", "summary"],
     analytics_detailed_report: ["report", "detailed", "deduction", "employee"],
     reset: ["settings", "backup", "restore", "database", "data management"],
@@ -156,10 +160,15 @@
   function navigate(route) {
     const destination = document.querySelector(`.sidebar .nav-button[data-view="${CSS.escape(route)}"]`);
     if (!destination) return;
+    const query = input.value.trim().toLocaleLowerCase();
+    const reportMode = route === "analytics_monthly" && Object.keys(uniformReportSearchAliases).find(
+      (mode) => uniformReportSearchAliases[mode].includes(query)
+    );
     setOpen(false);
     input.value = "";
     filteredPages = [];
-    destination.click();
+    if (reportMode) setView(reportMode);
+    else destination.click();
     input.blur();
   }
 

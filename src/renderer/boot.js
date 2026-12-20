@@ -22,6 +22,8 @@ const views = {
   analytics_detailed_report: ["Detailed Report", "Employee-wise finalized deductions with dynamic item quantities and rate details."]
 };
 
+const uniformReportViews = ["analytics_monthly", "analytics_yearly", "analytics_unit", "analytics_item", "analytics_employee"];
+
 function setView(name) {
   if (!views[name]) return;
   if (name !== "analytics_detailed_report" && typeof window.closeDetailedReportEditor === "function") window.closeDetailedReportEditor();
@@ -32,13 +34,17 @@ function setView(name) {
   });
   
   document.querySelectorAll(".nav-button").forEach((el) => {
-      el.classList.toggle("active", el.dataset.view === name);
+      const sidebarView = uniformReportViews.includes(name) ? "analytics_monthly" : name;
+      el.classList.toggle("active", el.dataset.view === sidebarView);
   });
   
   const titleEl = document.getElementById("viewTitle");
   const subtitleEl = document.getElementById("viewSubtitle");
   
-  if (titleEl) titleEl.textContent = views[name][0];
+  if (titleEl) titleEl.textContent = uniformReportViews.includes(name) ? "Uniform Report" : views[name][0];
+  if (uniformReportViews.includes(name)) {
+    document.querySelectorAll("[data-uniform-report-mode]").forEach((select) => { select.value = name; });
+  }
   if (subtitleEl) subtitleEl.textContent = views[name][1];
   
   // Sub-module specific re-renders when navigating
@@ -372,6 +378,13 @@ document.addEventListener("click", (e) => {
     const targetView = e.target.closest("[data-view]");
     if (targetView && targetView.dataset.view) {
         setView(targetView.dataset.view);
+    }
+});
+
+document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-uniform-report-mode]") && uniformReportViews.includes(event.target.value)) {
+        setView(event.target.value);
+        document.querySelector(".view.active [data-uniform-report-mode]")?.focus();
     }
 });
 
