@@ -68,7 +68,9 @@ function runImportWorker(message, options = {}) {
       }
       if (msg?.ok) {
         stage("worker-response-received", { response: "success" });
-        finish(null, msg.parsed || msg.inspection || {}, false);
+        // Each request owns a one-shot worker. The complete result has arrived,
+        // so terminate it just as we do on failure instead of leaving IPC open.
+        finish(null, msg.parsed || msg.inspection || {}, true);
       } else {
         const error = new Error(msg?.error?.message || "Import worker failed.");
         error.stack = msg?.error?.stack || error.stack;
