@@ -3,13 +3,13 @@ const views = {
   import: ["Import Excel", "Inspect workbook sheets before importing distribution data."],
   employees: ["Employees", "Search and review imported employee records."],
   employee_identity_reviews: ["Duplicate Employees", "Investigate potential duplicate employee identities from imports."],
-  issues: ["Distribution Register", "Employee-wise uniform quantity matrix."],
-  deductions: ["Payroll Register", "Live deduction, waive and hold registers from review decisions."],
-  review: ["Review Queue", "Resolve records that need office staff attention."],
-  held_records: ["Held Records", "View, search, filter, and resolve uniform quantities currently on hold."],
-  correction: ["Correction Centre", "Correct finalized review decisions safely."],
-  correction_history: ["Correction History", "Audit log of all corrected review decisions."],
-  policies: ["Entitlements", "Configure annual item limits and unit-specific entitlements."],
+  issues: ["Uniform Records", "Employee-wise uniform quantity matrix."],
+  deductions: ["Salary Deductions", "Live deduction, waive and hold registers from review decisions."],
+  review: ["Pending Approvals", "Resolve records that need office staff attention."],
+  held_records: ["On Hold", "View, search, filter, and resolve uniform quantities currently on hold."],
+  correction: ["Make Corrections", "Correct finalized review decisions safely."],
+  correction_history: ["Change History", "Audit log of all corrected review decisions."],
+  policies: ["Rules & Prices", "Configure annual item limits and unit-specific entitlements."],
   reset: ["Data Management", "Backup, restore, or securely reset application data."],
   
   // Analytics
@@ -18,7 +18,7 @@ const views = {
   analytics_unit: ["Unit Wise Analytics", "Pinpoint distribution costs, trends, and top items by client branch."],
   analytics_item: ["Item Wise Analytics", "Track inventory item distribution lifecycles globally."],
   analytics_employee: ["Employee Wise Analytics", "Review long-term history and costs attached to specific personnel."],
-  analytics_payroll_summary: ["Payroll Deduction Summary", "Generate dynamic Excel exports for payroll deductions with live inventory columns."],
+  analytics_payroll_summary: ["Deduction Report", "Generate dynamic Excel exports for payroll deductions with live inventory columns."],
   analytics_detailed_report: ["Detailed Report", "Employee-wise finalized deductions with dynamic item quantities and rate details."]
 };
 
@@ -107,7 +107,7 @@ function injectCorrectionUI() {
         const heldButton = navMiddle.querySelector('[data-view="held_records"]') || document.createElement("button");
         heldButton.className = "nav-button";
         heldButton.dataset.view = "held_records";
-        heldButton.textContent = "Held Records";
+        heldButton.textContent = "On Hold";
         const payrollButton = navMiddle.querySelector('[data-view="deductions"]');
         const reviewButton = navMiddle.querySelector('[data-view="review"]');
         if (reviewButton) reviewButton.insertAdjacentElement('afterend', heldButton);
@@ -117,12 +117,12 @@ function injectCorrectionUI() {
         const btnCorrection = navMiddle.querySelector('[data-view="correction"]') || document.createElement("button");
         btnCorrection.className = "nav-button";
         btnCorrection.dataset.view = "correction";
-        btnCorrection.textContent = "Correction Centre";
+        btnCorrection.textContent = "Make Corrections";
         
         const btnHistory = navMiddle.querySelector('[data-view="correction_history"]') || document.createElement("button");
         btnHistory.className = "nav-button";
         btnHistory.dataset.view = "correction_history";
-        btnHistory.textContent = "Correction History";
+        btnHistory.textContent = "Change History";
 
         const payrollNavButton = navMiddle.querySelector('[data-view="deductions"]');
         if (payrollNavButton) {
@@ -149,7 +149,7 @@ function injectCorrectionUI() {
           heldSection.id = "held_records";
           heldSection.innerHTML = `
             <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px;">
-              <article><span>Total Held Records</span><strong id="heldSummaryRecords">0</strong></article>
+              <article><span>Total On Hold</span><strong id="heldSummaryRecords">0</strong></article>
               <article><span>Total Held Quantity</span><strong id="heldSummaryQuantity" class="text-blue">0</strong></article>
               <article><span>Distinct Employees</span><strong id="heldSummaryEmployees">0</strong></article>
               <article><span>Distinct Units</span><strong id="heldSummaryUnits">0</strong></article>

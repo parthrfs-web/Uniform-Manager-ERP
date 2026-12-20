@@ -8,19 +8,19 @@
     dashboard: ["home", "overview", "start"],
     import: ["excel", "workbook", "upload", "spreadsheet"],
     employees: ["staff", "personnel", "people"],
-    issues: ["distribution", "uniform issue", "issued", "register"],
-    policies: ["entitlement", "policy", "annual policy", "unit policy"],
-    review: ["reviews", "excess", "pending", "decision"],
-    held_records: ["hold", "held", "on hold"],
-    deductions: ["payroll", "salary", "deduction", "recovery"],
-    correction: ["correct", "edit decision"],
-    correction_history: ["history", "audit", "correction audit"],
+    issues: ["distribution register", "distribution", "uniform issue", "issued", "register"],
+    policies: ["entitlements", "actual prices", "entitlement", "policy", "annual policy", "unit policy"],
+    review: ["review queue", "reviews", "excess", "pending", "decision"],
+    held_records: ["held records", "hold", "held", "on hold"],
+    deductions: ["payroll register", "payroll", "salary", "deduction", "recovery"],
+    correction: ["correction centre", "correct", "edit decision"],
+    correction_history: ["correction history", "history", "audit", "correction audit"],
     analytics_monthly: ["report", "monthly", "analytics"],
     analytics_yearly: ["report", "yearly", "annual report", "analytics"],
     analytics_unit: ["report", "unit report", "client report", "analytics"],
     analytics_item: ["report", "item report", "product report", "analytics"],
     analytics_employee: ["report", "employee report", "staff report", "analytics"],
-    analytics_payroll_summary: ["report", "payroll", "deduction", "summary"],
+    analytics_payroll_summary: ["payroll deduction summary", "report", "payroll", "deduction", "summary"],
     analytics_detailed_report: ["report", "detailed", "deduction", "employee"],
     reset: ["settings", "backup", "restore", "database", "data management"],
   };
@@ -124,7 +124,7 @@
 
     if (!filteredPages.length) {
       activeIndex = -1;
-      results.innerHTML = `<div class="global-nav-empty"><strong>No matching pages</strong><span>Try a page name such as Review Queue or Payroll Register.</span></div>`;
+      results.innerHTML = `<div class="global-nav-empty"><strong>No matching pages</strong><span>Try a page name such as Pending Approvals or Salary Deductions.</span></div>`;
       setOpen(true);
       return;
     }
