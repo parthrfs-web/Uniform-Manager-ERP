@@ -86,7 +86,7 @@ async function main() {
         const module = { exports: {} };
         vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/main/services/export-engine.js'), 'utf8'), {
             require: name => name === 'electron' ? { dialog: { async showSaveDialog() { return { canceled: false, filePath: outputPath }; } } } : require(name),
-            module
+            module, Buffer
         });
         await module.exports.exportAnalyticsExcel(null, exportConfig);
         const rows = XLSX.utils.sheet_to_json(XLSX.readFile(output).Sheets['Deduction Summary'], { header: 1 });
@@ -108,8 +108,100 @@ async function main() {
         await module.exports.exportToExcel(null, registerConfig);
         const registerRows = XLSX.utils.sheet_to_json(XLSX.readFile(outputPath).Sheets['Live Payroll Register'], { header: 1 });
         assert.equal(registerRows.filter(r => r[0] === 'Deduct').reduce((sum, r) => sum + r[6], 0), 1880);
+        // All five report modes agree with approved payroll, not the current valuation.
+        const detailed = db.getDetailedDeductionReport({ financialYear: 2026, distributionMonth: 4 });
+        assert.equal(detailed.totalAmount, 1880);
+        assert.equal(detailed.rows.find(r => r.employee_code === 'A001').total, 1080);
+        assert.equal(detailed.rows.find(r => r.employee_code === 'A002').total, 800);
+        assert.equal(detailed.rows.find(r => r.employee_code === 'A003').total, 0);
+        assert.equal(detailed.itemInfo.find(r => r.item === 'Shoes 530').deduction_rate, 'Varies');
+        assert.equal(detailed.itemInfo.find(r => r.item === 'Shoes 530').actual_rate, '550');
+        const reports = [
+            ['monthly', db.getMonthlyAnalytics(filters), filters, 1880, 6],
+            ['yearly', db.getYearlyAnalytics({ fy: 2026 }), { fy: 2026 }, 1880, 6],
+            ['unit', db.getUnitWiseAnalytics({ ...filters, unit: 'PETRONET' }), { ...filters, unit: 'PETRONET' }, 1880, 6],
+            ['item', db.getItemWiseAnalytics({ ...filters, item: 'Shoes 530' }), { ...filters, item: 'Shoes 530' }, 1630, 5],
+            ['employee', db.getEmployeeWiseAnalytics({ ...filters, employee: 'A001' }), { ...filters, employee: 'A001' }, 1080, 3],
+        ];
+        let pdfConfig;
+        context.document.getElementById = () => null;
+        context.window.uniformManager.exportDecisionRegisterPdf = async config => { pdfConfig = config; return { canceled: false }; };
+        context.window.buildDetailedReportWorksheet = require('../src/renderer/analytics/detailedReportFormat');
+        for (const [type, report, scope, expected, expectedQty] of reports) {
+            assert.equal(report.summary.total_recovery_amount, expected, type);
+            assert.equal(report.summary.total_quantity_issued, expectedQty, type);
+            assert.equal(report.table.reduce((sum, row) => sum + row.quantity, 0), expectedQty, type);
+            assert.equal(report.table.reduce((sum, row) => sum + row.deduction_amount, 0), expected, type);
+            assert.equal(report.decisionRegister.reduce((sum, row) => sum + row.deduction_amount, 0), expected, type);
+            context.testReport = report; context.testScope = scope; context.testType = type;
+            vm.runInContext('AnalyticsState[testType] = testReport; AnalyticsState.filters[testType] = testScope; updateDecisionRegister(testType)', context);
+            for (const handler of handlers) await handler({ target: { id: 'btn_export_analytics_' + type }, preventDefault() {} });
+            outputPath = path.join(dir, type + '-analytics.xlsx');
+            await module.exports.exportAnalyticsExcel(null, exportConfig);
+            const standardRows = XLSX.utils.sheet_to_json(XLSX.readFile(outputPath).Sheets['Analytics Data'], { header: 1 });
+            const head = standardRows.findIndex(r => r.includes('Approved Deduction'));
+            assert.notEqual(head, -1);
+            const col = standardRows[head].indexOf('Approved Deduction');
+            assert.equal(standardRows.slice(head + 1).reduce((sum, r) => sum + Number(r[col] || 0), 0), expected);
+            for (const handler of handlers) await handler({ target: { id: 'btn_export_dr_' + type + '_excel' }, preventDefault() {} });
+            outputPath = path.join(dir, type + '-decision.xlsx');
+            await module.exports.exportAnalyticsExcel(null, exportConfig);
+            const ledgerRows = XLSX.utils.sheet_to_json(XLSX.readFile(outputPath).Sheets['Decision Register'], { header: 1 });
+            const ledgerHeader = ledgerRows.findIndex(r => r.includes('Deduction Amount'));
+            const ledgerCol = ledgerRows[ledgerHeader].indexOf('Deduction Amount');
+            assert.equal(ledgerRows.slice(ledgerHeader + 1).reduce((sum, r) => sum + Number(r[ledgerCol] || 0), 0), expected);
+            for (const handler of handlers) await handler({ target: { id: 'btn_export_dr_' + type + '_pdf' }, preventDefault() {} });
+            outputPath = path.join(dir, type + '-decision.pdf');
+            await module.exports.exportDecisionRegisterPdf(null, pdfConfig);
+            assert.ok(fs.readFileSync(outputPath, 'utf8').includes('Rs. ' + expected.toFixed(2)));
+        }
+        assert.equal(reports[0][1].summary.total_distribution_cost, 3000);
+        assert.equal(reports[0][1].summary.total_transactions, 4);
+        assert.equal(db.getMonthlyAnalytics({ ...filters, decisionStatus: 'Waive' }).summary.total_recovery_amount, 0);
+        assert.equal(db.getMonthlyAnalytics({ fy: 2026, month: 5 }).summary.total_recovery_amount, 0);
+        context.detailData = detailed;
+        vm.runInContext('AnalyticsState.detailed_report = detailData', context);
+        for (const handler of handlers) await handler({ target: { id: 'btn_export_analytics_detailed_report' }, preventDefault() {} });
+        outputPath = path.join(dir, 'detailed.xlsx');
+        await module.exports.exportAnalyticsExcel(null, exportConfig);
+        const detailRows = XLSX.utils.sheet_to_json(XLSX.readFile(outputPath).Sheets['Detailed Report'], { header: 1 });
+        const detailHeader = detailRows.findIndex(r => r.includes('Total') && r.includes('Code'));
+        const detailColumn = detailRows[detailHeader].indexOf('Total');
+        assert.equal(detailRows.slice(detailHeader + 1).reduce((sum, r) => sum + Number(r[detailColumn] || 0), 0), 1880);
+        console.log('PASS: all five reports, exact approved amounts, detailed report, current issue value, unique quantities, Excel and PDF exports.');
+
         const reopened = await createDatabase(dir);
         assert.equal(reopened.getPayrollSummaryAnalytics(filters).rows.find(r => r.employee_code === 'A001').total_amount, 1080);
+        // Multiple underlying issue periods can share one review-level saved amount.
+        const multiDir = path.join(dir, 'multi-issue');
+        fs.mkdirSync(multiDir);
+        const multiDb = await createDatabase(multiDir);
+        const multiFile = path.join(multiDir, 'fixture.xlsx');
+        const multiWb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(multiWb, XLSX.utils.aoa_to_sheet([
+            ['Emp Code', 'Name', 'Father Name', 'Unit', 'Godown', 'Month', 'Shoes 530'],
+            ['M001', 'Multi', 'Father', 'PETRONET', 'Store', 'Apr 2026', 1],
+            ['M001', 'Multi', 'Father', 'PETRONET', 'Store', 'May 2026', 1]
+        ]), 'DISTRIBUTION');
+        XLSX.writeFile(multiWb, multiFile);
+        importWorkbook(multiFile, multiDb);
+        multiDb.upsertPolicy({ unit: 'PETRONET', item_name: 'Shoes 530', yearly_entitlement: 0, item_cost: 0 });
+        multiDb.upsertAnnualPolicy({ item_name: 'Shoes 530', financial_year: 2026, allowed_quantity: 0 });
+        multiDb.recalculateReviews();
+        multiDb.saveActualItemPrices([{ item_name: 'Shoes 530', actual_price: 100.01 }]);
+        const multi = multiDb.getReviewQueueStage2('M001').find(r => r.item_name === 'Shoes 530');
+        assert.equal(multi.child_items.length, 2);
+        multiDb.updateReview({ id: multi.id, status: 'Completed', approved_by: 'Test', reason: 'Multi issue fixture', quantity_decisions: { deduct: 1, waive: 0, hold: 1 } });
+        multiDb.saveActualItemPrices([{ item_name: 'Shoes 530', actual_price: 100.02 }]);
+        const multiHeld = multiDb.getReviewQueueStage2('M001').find(r => r.id === multi.id).child_items.find(r => Number(r.held_quantity) > 0);
+        multiDb.resolveHeldQuantity({ reviewId: multi.id, itemId: multiHeld.id, quantity: 1, decision: 'Deduct', reason: 'Release', resolvedBy: 'Test' });
+        const multiDetail = multiDb.getDetailedDeductionReport({ financialYear: 2026 });
+        assert.equal(multiDetail.rows.length, 2);
+        assert.equal(multiDetail.totalAmount, 200.03);
+        assert.equal(multiDb.getYearlyAnalytics({ fy: 2026 }).summary.total_recovery_amount, 200.03);
+        assert.equal(multiDb.getDetailedDeductionReport({ financialYear: 2026, distributionMonth: 4 }).totalAmount
+            + multiDb.getDetailedDeductionReport({ financialYear: 2026, distributionMonth: 5 }).totalAmount, 200.03);
+        console.log('PASS: multi-issue review allocates saved amount exactly across distribution periods.');
         console.log('PASS: actual rates, rate updates, historical snapshots, partial/held approvals, duplicate inventory, month filters, register/summary/archive/Excel, restart.');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

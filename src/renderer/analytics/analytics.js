@@ -35,9 +35,9 @@ function createSummaryCardsHTML(summary) {
             <article><span>Pending Qty</span><strong class="text-amber">${summary.pending_qty_count || 0}</strong></article>
             <article><span>Total Ded Cases</span><strong class="text-red">${summary.deduction_count || 0}</strong></article>
             <article><span>Total Waived</span><strong class="text-green">${summary.waiver_count || 0}</strong></article>
-            <article><span>Cost (Total)</span><strong>${formatCost(summary.total_distribution_cost)}</strong></article>
+            <article><span>Current Issue Value</span><strong>${formatCost(summary.total_distribution_cost)}</strong></article>
             <article><span>Recovery Amt</span><strong class="text-red">${formatCost(summary.total_recovery_amount)}</strong></article>
-            <article><span>Waived Amt</span><strong class="text-green">${formatCost(summary.total_waived_amount)}</strong></article>
+            <article><span>Waived Value (Current)</span><strong class="text-green">${formatCost(summary.total_waived_amount)}</strong></article>
         </div>
     `;
 }
@@ -90,12 +90,13 @@ function createDetailedTable(data) {
                 <td><strong>${r.quantity}</strong></td>
                 <td>${formatCost(r.rate)}</td>
                 <td>${formatCost(r.amount)}</td>
+                <td class="text-red">${formatCost(r.deduction_amount)}</td>
                 <td class="${badgeColor}" style="font-weight: 600;">${r.decision_status}</td>
                 <td class="reason">${escapeHtmlLocal(r.remarks || '-')}</td>
             </tr>
         `;
     }).join('');
-    return `<div class="panel flush"><div class="panel-heading"><h3>Detailed Transactions</h3></div><div class="table-wrap" style="max-height: 500px; overflow: auto;"><table><thead><tr><th>Issue Date</th><th>FY / MTH</th><th>Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Qty</th><th>Rate</th><th>Total Amount</th><th>Status</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    return `<div class="panel flush"><div class="panel-heading"><h3>Detailed Transactions</h3></div><div class="table-wrap" style="max-height: 500px; overflow: auto;"><table><thead><tr><th>Issue Date</th><th>FY / MTH</th><th>Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Qty</th><th>Current Rate</th><th>Issue Value</th><th>Approved Deduction</th><th>Status</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
 function createDecisionRegisterHTML(type) {
@@ -105,7 +106,7 @@ function createDecisionRegisterHTML(type) {
     return `
     <div class="panel flush" style="margin-top: 24px; display: flex; flex-direction: column;">
         <div class="panel-heading" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 16px;">
-            <div><h3 style="margin: 0 0 4px 0;">${title}</h3><p style="margin: 0; color: var(--muted); font-size: 13px;">Automatic operational ledger of review decisions for this filter.</p></div>
+            <div><h3 style="margin: 0 0 4px 0;">${title}</h3><p style="margin: 0; color: var(--muted); font-size: 13px;">Approved recovery uses the payroll period; issue values and transaction rows use the distribution period.</p></div>
             <div style="display: flex; gap: 10px;">
                 <button type="button" class="secondary" id="btn_export_${pfx}_pdf">Export PDF</button>
                 <button type="button" class="secondary" id="btn_export_${pfx}_excel">Export Excel</button>
@@ -321,7 +322,7 @@ function renderDetailedDeductionReport(data) {
         ${items.map((item) => `<td class="number-cell">${Number(row.items[item] || 0)}</td>`).join('')}
         <td class="number-cell"><strong>${formatCost(row.total)}</strong></td>
     </tr>`).join('');
-    container.innerHTML = `<div class="panel flush"><div class="detailed-report-table-wrap"><table class="detailed-report-table">${header}<tbody>${rows}</tbody></table></div><p class="muted" style="padding: 0 16px 14px;">Rates and annual limits are item-level values for the filtered records. Values shown as “Varies by unit” differ across included units. Total uses the application deduction-rate fallback (unit policy, stored review rate, then inventory cost).</p></div>`;
+    container.innerHTML = `<div class="panel flush"><div class="detailed-report-table-wrap"><table class="detailed-report-table">${header}<tbody>${rows}</tbody></table></div><p class="muted" style="padding: 0 16px 14px;">Actual Rate and annual limits show current settings. Deduction Rate shows the effective approved rate (Varies if different approvals have different rates). Totals use saved payroll amounts, allocated by quantity when a review covers multiple issue records.</p></div>`;
 }
 
 function closeDetailedReportEditor() {
@@ -356,7 +357,7 @@ function openDetailedReportEditor() {
               <label>Unit <input readonly value="${escapeHtmlLocal(context.unit || 'N/A')}"></label><label>Financial Year <input readonly value="${context.financial_year ? `FY ${context.financial_year}-${String(Number(context.financial_year) + 1).slice(-2)}` : 'N/A'}"></label>
               ${showAnnual ? `<label>Global Item Annual Limit <input type="number" min="0" step="1" name="annual_${index}" value="${context.annual_limit ?? ''}" placeholder="Not configured"></label>` : annualEnabled ? '<label>Global Item Annual Limit <input readonly value="Shared for this item and financial year"></label>' : ''}
               ${unitEnabled ? `<label>Unit Entitlement <input type="number" min="0" step="1" name="unit_${index}" value="${context.unit_limit ?? ''}" placeholder="Not configured"></label>` : ''}
-              <label>Deduction Rate <input type="number" min="0" step="0.01" name="deduction_${index}" value="${context.deduction_rate ?? ''}" placeholder="Not configured"></label>
+              <label>Unit Deduction Rate <input type="number" min="0" step="0.01" name="deduction_${index}" value="${context.deduction_rate ?? ''}" placeholder="Not configured"></label>
             </div>`;
         }).join('');
         const actualValue = info.actual_price === 'N/A' ? '' : info.actual_price;
@@ -366,7 +367,7 @@ function openDetailedReportEditor() {
         sections.push(`<section class="panel flush" style="padding:14px;margin-bottom:12px;"><h4 style="margin:0 0 8px;">${escapeHtmlLocal(info.item)}</h4>${contextRows}<div><strong>Actual Price · Global Item Value</strong>${actualRateField}</div></section>`);
     });
     window.DetailedReportEditGroups = groups;
-    content.innerHTML = `<p class="muted">Max Supplied p.a. is controlled by ${mode === 'combined' ? 'both global annual and unit-specific policies' : mode === 'unit_wise' ? 'unit-specific entitlements' : 'global item-wise annual limits'} for the selected report context. Deduction rates remain unit-specific. Actual Prices are global item values stored independently from inventory records and deduction rates.</p>${sections.join('')}`;
+    content.innerHTML = `<p class="muted">Max Supplied p.a. is controlled by ${mode === 'combined' ? 'both global annual and unit-specific policies' : mode === 'unit_wise' ? 'unit-specific entitlements' : 'global item-wise annual limits'} for the selected report context. The editable Deduction Rate is the unit policy fallback; a positive global Actual Price takes precedence for new deductions. Editing settings does not rewrite previously approved amounts.</p>${sections.join('')}`;
     const message = document.getElementById('detailedReportEditorMessage');
     if (message) message.textContent = '';
     backdrop.classList.add('show'); backdrop.setAttribute('aria-hidden', 'false');
@@ -580,11 +581,11 @@ document.addEventListener('click', async (e) => {
             }
 
             const rawData = data.table || data.timeline;
-            const headers = ["Issue Date", "FY", "Month", "Employee Code", "Employee Name", "Unit", "Item", "Quantity", "Rate", "Amount", "Status", "Remarks"];
+            const headers = ["Issue Date", "FY", "Month", "Employee Code", "Employee Name", "Unit", "Item", "Quantity", "Current Rate", "Issue Value", "Approved Deduction", "Status", "Remarks"];
             
             const rows = rawData.map(r => [
                 r.issued_at ? r.issued_at.split('T')[0] : '', r.financial_year || '', r.issue_month || '',
-                r.employee_code, r.employee_name, r.unit, r.item_name, r.quantity, r.rate, r.amount, r.decision_status, r.remarks
+                r.employee_code, r.employee_name, r.unit, r.item_name, r.quantity, r.rate, r.amount, r.deduction_amount, r.decision_status, r.remarks
             ]);
 
             config = {
@@ -595,7 +596,7 @@ document.addEventListener('click', async (e) => {
                 generatedDate: new Date().toISOString().replace('T', ' ').substring(0, 19),
                 summary: {
                     "Total Employees": data.summary.total_employees, "Total Quantity": data.summary.total_quantity_issued,
-                    "Total Cost": data.summary.total_distribution_cost, "Recovery Amount": data.summary.total_recovery_amount
+                    "Current Issue Value": data.summary.total_distribution_cost, "Recovery Amount": data.summary.total_recovery_amount
                 },
                 headers, data: rows
             };

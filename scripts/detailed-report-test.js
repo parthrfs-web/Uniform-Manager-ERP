@@ -126,8 +126,8 @@ async function main() {
   db.saveDetailedReportItemValues({ item_name: 'Report Coat', unit: 'REPORT-UNIT', financial_year: 2025, actual_price: 180 });
   db.recalculateReviews();
   const editedReport = db.getDetailedDeductionReport({ employeeCode: 'DR001', financialYear: '2025', distributionMonth: '1' });
-  if (editedReport.itemInfo[0].deduction_rate !== '130' || editedReport.itemInfo[0].max_supplied_pa !== '5') throw new Error('Saved rates or annual limit did not refresh in the report data.');
-  if (editedReport.itemInfo[0].actual_rate !== '180' || editedReport.itemInfo[0].deduction_rate !== '130') throw new Error('Actual Price did not appear independently from the deduction rate in the report data.');
+  if (editedReport.itemInfo[0].deduction_rate !== '125' || editedReport.itemInfo[0].contexts[0].deduction_rate !== 130 || editedReport.itemInfo[0].max_supplied_pa !== '5') throw new Error('Saved rates or annual limit did not refresh in the report data.');
+  if (editedReport.itemInfo[0].actual_rate !== '180' || editedReport.itemInfo[0].deduction_rate !== '125' || Number(editedReport.rows[0].total) !== beforePayrollAmount) throw new Error('Actual Price did not appear independently from the deduction rate in the report data.');
   const editedExport = buildDetailedReportWorksheet(editedReport);
   const editedSheetRows = XLSX.utils.sheet_to_json(XLSX.utils.aoa_to_sheet(editedExport.worksheetRows), { header: 1 });
   if (editedSheetRows[3][8] !== '180') throw new Error('Excel export Actual Price differs from the Detailed Report data.');

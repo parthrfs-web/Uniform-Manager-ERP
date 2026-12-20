@@ -1,4 +1,5 @@
-const { getPayrollRecords } = require('./payroll-records');
+const { getPayrollRecords, deductedIssueAllocationsSql } = require('./payroll-records');
+const { actualRateSql, policyRateSql } = require('./deduction-rates');
 module.exports = ({ db, scalar, all }) => {
 
     db.run("CREATE INDEX IF NOT EXISTS idx_analytics_issues_period ON uniform_issues(issue_year, issue_month)");
@@ -31,10 +32,16 @@ module.exports = ({ db, scalar, all }) => {
             params.push(filters.item);
         }
         
-        let joinReviewQueue = `
-            LEFT JOIN uniform_items itm ON lower(ui.item_name) = lower(itm.item_name)
-            LEFT JOIN unit_policies up ON lower(up.unit) = lower(ui.unit) AND lower(up.item_name) = lower(ui.item_name)
-            LEFT JOIN review_queue_items rqi ON ui.id = rqi.uniform_issue_id AND COALESCE(rqi.is_active, 1) = 1
+        // One row per issued transaction, regardless of inventory sizes or allocation splits.
+        const joinReviewQueue = `
+            LEFT JOIN (
+                SELECT uniform_issue_id, MIN(id) AS id, SUM(quantity) AS quantity,
+                    SUM(deducted_quantity) AS deducted_quantity, SUM(waived_quantity) AS waived_quantity,
+                    SUM(held_quantity) AS held_quantity, MAX(remarks) AS remarks,
+                    CASE WHEN SUM(quantity - deducted_quantity - waived_quantity - held_quantity) > 0
+                         THEN 'Pending' ELSE 'Completed' END AS decision
+                FROM review_queue_items WHERE COALESCE(is_active, 1) = 1 GROUP BY uniform_issue_id
+            ) rqi ON ui.id = rqi.uniform_issue_id
         `;
 
         if (filters.decisionStatus && filters.decisionStatus !== 'All') {
@@ -50,7 +57,11 @@ module.exports = ({ db, scalar, all }) => {
         return { where, params, joinReviewQueue };
     }
 
-    function getSummaryCards(whereClause, params, joinClause) {
+    // Distribution value is a current valuation, not an approved salary deduction.
+    const issueRate = `COALESCE(${actualRateSql('ui.item_name')}, ${policyRateSql('ui.unit', 'ui.item_name')},
+        (SELECT MAX(itm.cost) FROM uniform_items itm WHERE lower(trim(itm.item_name)) = lower(trim(ui.item_name))), 0)`;
+
+    function getSummaryCards(whereClause, params, joinClause, decisionRegister) {
         const query = `
             SELECT 
                 COUNT(DISTINCT ui.employee_code) AS total_employees,
@@ -58,10 +69,10 @@ module.exports = ({ db, scalar, all }) => {
                 COUNT(DISTINCT ui.item_name) AS total_items_issued,
                 SUM(ui.quantity) AS total_quantity_issued,
                 COUNT(ui.id) AS total_transactions,
-                SUM(ui.quantity * COALESCE(up.item_cost, itm.cost, 0)) AS total_distribution_cost,
-                SUM(COALESCE(rqi.deducted_quantity, 0) * COALESCE(up.item_cost, itm.cost, 0)) AS total_recovery_amount,
-                SUM(COALESCE(rqi.waived_quantity, 0) * COALESCE(up.item_cost, itm.cost, 0)) AS total_waived_amount,
-                SUM(COALESCE(rqi.held_quantity, 0) * COALESCE(up.item_cost, itm.cost, 0)) AS total_held_amount,
+                SUM(ui.quantity * ${issueRate}) AS total_distribution_cost,
+                
+                SUM(COALESCE(rqi.waived_quantity, 0) * ${issueRate}) AS total_waived_amount,
+                SUM(COALESCE(rqi.held_quantity, 0) * ${issueRate}) AS total_held_amount,
                 SUM(CASE WHEN rqi.id IS NOT NULL THEN MAX(0, rqi.quantity - rqi.deducted_quantity - rqi.waived_quantity - rqi.held_quantity) ELSE 0 END) AS pending_qty_count,
                 SUM(CASE WHEN rqi.deducted_quantity > 0 THEN 1 ELSE 0 END) AS deduction_count,
                 SUM(CASE WHEN rqi.waived_quantity > 0 THEN 1 ELSE 0 END) AS waiver_count,
@@ -71,6 +82,11 @@ module.exports = ({ db, scalar, all }) => {
             ${whereClause}
         `;
         const result = all(query, params)[0] || {};
+        // Payroll recovery is scoped by the same parent period as Deduction Report.
+        result.total_recovery_amount = Number(decisionRegister.reduce((sum, row) => sum + row.deduction_amount, 0).toFixed(2));
+        result.deduction_count = decisionRegister.filter(row => row.decision === 'Deduct').length;
+        result.waiver_count = decisionRegister.filter(row => row.decision === 'Waive').length;
+        result.hold_count = decisionRegister.filter(row => row.decision === 'Hold').length;
         result.average_issue_per_employee = result.total_employees > 0 ? (result.total_quantity_issued / result.total_employees) : 0;
         return result;
     }
@@ -83,8 +99,9 @@ module.exports = ({ db, scalar, all }) => {
                 ui.unit,
                 ui.item_name,
                 ui.quantity,
-                COALESCE(up.item_cost, itm.cost, 0) AS rate,
-                (ui.quantity * COALESCE(up.item_cost, itm.cost, 0)) AS amount,
+                ${issueRate} AS rate,
+                (ui.quantity * ${issueRate}) AS amount,
+                COALESCE(approved.amount, 0) AS deduction_amount,
                 ui.issued_at,
                 ui.issue_year AS financial_year,
                 ui.issue_month,
@@ -92,6 +109,8 @@ module.exports = ({ db, scalar, all }) => {
                 rqi.remarks
             FROM uniform_issues ui
             ${joinClause}
+            LEFT JOIN (SELECT uniform_issue_id, SUM(amount) AS amount FROM (${deductedIssueAllocationsSql()}) GROUP BY uniform_issue_id) approved
+                ON approved.uniform_issue_id = ui.id
             ${whereClause}
             ORDER BY ui.issued_at DESC, ui.id DESC
             LIMIT 5000
@@ -100,62 +119,12 @@ module.exports = ({ db, scalar, all }) => {
     }
 
     function getDecisionRegister(filters) {
-        let where = "WHERE rqi.decision IN ('Deduct', 'Hold', 'Waive') AND COALESCE(rqi.is_active, 1) = 1 AND rqi.quantity > 0";
-        const params = [];
-
-        if (filters.fy) {
-            where += " AND CAST(rq.issue_year AS INTEGER) = ?";
-            params.push(Number(filters.fy));
-        }
-        if (filters.month) {
-            where += " AND CAST(rq.issue_month AS INTEGER) = ?";
-            params.push(Number(filters.month));
-        }
-        if (filters.unit) {
-            where += " AND lower(COALESCE(rq.unit, e.unit, '')) = lower(?)";
-            params.push(filters.unit);
-        }
-        if (filters.employee) {
-            where += " AND rqi.employee_code = ?";
-            params.push(filters.employee);
-        }
-        if (filters.item) {
-            where += " AND lower(rqi.item_name) = lower(?)";
-            params.push(filters.item);
-        }
-
-        return all(`
-          WITH allocation_rows AS (
-            SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, reviewed_by, is_active,
-                   deducted_quantity AS quantity, 'Deduct' AS decision FROM review_queue_items WHERE deducted_quantity > 0
-            UNION ALL SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, reviewed_by, is_active,
-                   waived_quantity, 'Waive' FROM review_queue_items WHERE waived_quantity > 0
-            UNION ALL SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, reviewed_by, is_active,
-                   held_quantity, 'Hold' FROM review_queue_items WHERE held_quantity > 0
-          )
-            SELECT
-                MAX(rq.issue_month) AS issue_month,
-                MAX(rq.issue_year) AS issue_year,
-                MIN(rqi.id) AS id,
-                rqi.employee_code,
-                COALESCE(MAX(e.employee_name), MAX(rq.employee_name), rqi.employee_code) AS employee_name,
-                COALESCE(MAX(rq.unit), MAX(e.unit), '') AS unit,
-                rqi.item_name,
-                SUM(rqi.quantity) AS quantity,
-                rqi.decision,
-                SUM(CASE WHEN rqi.decision = 'Deduct' THEN (rqi.quantity * COALESCE(up.item_cost, rq.item_cost, 0)) ELSE 0 END) AS deduction_amount,
-                MAX(rqi.reviewed_at) AS review_date,
-                MAX(rqi.reviewed_by) AS approved_by,
-                COALESCE(MAX(rqi.remarks), MAX(rq.remarks), '') AS remarks,
-                MAX(rq.status) AS current_status
-            FROM allocation_rows rqi
-            JOIN review_queue rq ON rq.id = rqi.review_queue_id
-            LEFT JOIN employees e ON e.employee_code = rqi.employee_code
-            LEFT JOIN unit_policies up ON lower(up.unit) = lower(COALESCE(rq.unit, e.unit, '')) AND lower(up.item_name) = lower(rqi.item_name)
-            ${where}
-            GROUP BY rq.id, rqi.decision, rqi.item_name, rqi.employee_code
-            ORDER BY MAX(COALESCE(rqi.reviewed_at, rq.decided_at, rq.created_at)) DESC, MIN(rqi.id) DESC
-        `, params);
+        // Same authoritative snapshots as Salary Deductions and Deduction Report.
+        const decision = filters.decisionStatus;
+        return getPayrollRecords(all, filters)
+            .filter(row => !decision || decision === 'All' || row.decision === decision)
+            .map(row => ({ ...row, deduction_amount: Number(row.amount || 0),
+                review_date: row.reviewed_at, approved_by: row.reviewed_by }));
     }
 
     return {
@@ -230,8 +199,8 @@ module.exports = ({ db, scalar, all }) => {
                     FROM annual_policies WHERE lower(trim(COALESCE(status, 'Active'))) IN ('active', 'unconfigured')
                     GROUP BY lower(TRIM(item_name)), CAST(financial_year AS INTEGER)
                 ), deduction_months AS (
-                    SELECT review_id, MAX(created_at) AS recorded_at, MAX(status) AS status
-                    FROM salary_deductions WHERE COALESCE(is_active, 1) = 1 GROUP BY review_id
+                    SELECT review_id, created_at AS recorded_at, status
+                    FROM salary_deductions WHERE id IN (SELECT MAX(id) FROM salary_deductions WHERE COALESCE(is_active, 1) = 1 GROUP BY review_id)
                 )
                 SELECT
                     rq.id AS review_id,
@@ -248,9 +217,11 @@ module.exports = ({ db, scalar, all }) => {
                     CASE WHEN COALESCE(ui.issue_month, rq.issue_month) >= 4 THEN COALESCE(ui.issue_year, rq.issue_year)
                          ELSE COALESCE(ui.issue_year, rq.issue_year) - 1 END AS financial_year,
                     rqi.item_name,
-                    SUM(rqi.deducted_quantity) AS quantity,
+                    MAX(approved.quantity) AS quantity,
                     COALESCE(MAX(up.item_cost), MAX(rq.item_cost), MAX(itm.max_cost)) AS deduction_rate,
-                    MAX(aip.actual_price) AS actual_rate,
+                    (SELECT ap.actual_price FROM actual_item_prices ap WHERE lower(trim(ap.item_name)) = lower(trim(rqi.item_name)) ORDER BY ap.updated_at DESC, ap.item_name LIMIT 1) AS actual_rate,
+                    MAX(approved.amount) AS approved_amount,
+                    MAX(approved.effective_rate) AS approved_rate,
                     MAX(up.yearly_entitlement) AS unit_max_supplied,
                     MAX(ap.allowed_quantity) AS annual_max_supplied,
                     MAX(dm.recorded_at) AS deduction_recorded_at,
@@ -259,8 +230,8 @@ module.exports = ({ db, scalar, all }) => {
                 JOIN review_queue rq ON rq.id = rqi.review_queue_id
                 LEFT JOIN uniform_issues ui ON ui.id = rqi.uniform_issue_id
                 LEFT JOIN employees e ON e.employee_code = rqi.employee_code
+                JOIN (${deductedIssueAllocationsSql()}) approved ON approved.review_id = rq.id AND approved.uniform_issue_id = rqi.uniform_issue_id
                 LEFT JOIN item_rates itm ON itm.item_key = lower(TRIM(rqi.item_name))
-                LEFT JOIN actual_item_prices aip ON lower(TRIM(aip.item_name)) = lower(TRIM(rqi.item_name))
                 LEFT JOIN unit_limits up ON up.unit_key = lower(TRIM(COALESCE(rq.unit, e.unit, '')))
                     AND up.item_key = lower(TRIM(rqi.item_name))
                 LEFT JOIN annual_limits ap ON ap.item_key = lower(TRIM(rqi.item_name))
@@ -285,6 +256,7 @@ module.exports = ({ db, scalar, all }) => {
             const calculationMode = ['item_annual', 'unit_wise', 'combined'].includes(modeValue) ? modeValue : 'item_annual';
             const itemContexts = new Map(itemOrder.map((item) => [item, new Map()]));
             const rowsByKey = new Map();
+            const approvedRatesByItem = new Map(itemOrder.map(item => [item, new Set()]));
             source.forEach((record) => {
                 const deductionRecordMonth = record.deduction_recorded_at ? String(record.deduction_recorded_at).slice(0, 7) : '';
                 const key = [record.employee_code, record.unit, record.for_month, deductionRecordMonth].join('|');
@@ -305,7 +277,10 @@ module.exports = ({ db, scalar, all }) => {
                 const qty = Number(record.quantity || 0);
                 const rate = record.deduction_rate === null || record.deduction_rate === undefined ? null : Number(record.deduction_rate);
                 row.items[record.item_name] = Number(row.items[record.item_name] || 0) + qty;
-                if (rate !== null && Number.isFinite(rate)) row.total += qty * rate;
+                row.total += Number(record.approved_amount || 0);
+                if (record.approved_rate !== null && Number.isFinite(Number(record.approved_rate))) {
+                    approvedRatesByItem.get(record.item_name).add(Number(Number(record.approved_rate).toFixed(2)));
+                }
 
                 const contexts = itemContexts.get(record.item_name);
                 const contextKey = `${record.unit}|${record.financial_year}`;
@@ -341,7 +316,7 @@ module.exports = ({ db, scalar, all }) => {
                 return {
                     item,
                     max_supplied_pa: limitDisplay,
-                    deduction_rate: displayValues(contexts.map((context) => context.deductionRate)),
+                    deduction_rate: approvedRatesByItem.get(item).size > 1 ? 'Varies' : displayValues([...approvedRatesByItem.get(item)]),
                     actual_rate: displayValues(contexts.map((context) => context.actualRate)),
                     actual_price: displayValues(contexts.map((context) => context.actualRate)),
                     contexts: contexts.map((context) => ({ unit: context.unit, annual_limit: context.annual, unit_limit: context.unitLimit, deduction_rate: context.deductionRate })),
@@ -433,51 +408,64 @@ module.exports = ({ db, scalar, all }) => {
 
         getMonthlyAnalytics(filters) {
             const { where, params, joinReviewQueue } = buildBaseFilter(filters);
-            const summary = getSummaryCards(where, params, joinReviewQueue);
+            const decisionRegister = getDecisionRegister(filters);
+            const summary = getSummaryCards(where, params, joinReviewQueue, decisionRegister);
             const itemWise = all(`SELECT ui.item_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.item_name) ORDER BY value DESC`, params);
             const unitWise = all(`SELECT COALESCE(ui.unit, 'Unknown') AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.unit) ORDER BY value DESC LIMIT 10`, params);
             const topEmployees = all(`SELECT ui.employee_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.employee_code ORDER BY value DESC LIMIT 10`, params);
             const table = getDetailedTable(where, params, joinReviewQueue);
-            return { summary, itemWise, unitWise, topEmployees, table, decisionRegister: getDecisionRegister(filters) };
+            return { summary, itemWise, unitWise, topEmployees, table, decisionRegister };
         },
 
         getYearlyAnalytics(filters) {
             const { where, params, joinReviewQueue } = buildBaseFilter(filters);
-            const summary = getSummaryCards(where, params, joinReviewQueue);
-            const monthlyTrend = all(`SELECT COALESCE(ui.issue_month, 0) AS month_num, SUM(ui.quantity) AS total_qty, SUM(ui.quantity * COALESCE(up.item_cost, itm.cost, 0)) AS total_cost, SUM(COALESCE(rqi.deducted_quantity, 0) * COALESCE(up.item_cost, itm.cost, 0)) AS total_recovery FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.issue_month ORDER BY ui.issue_month ASC`, params);
+            const decisionRegister = getDecisionRegister(filters);
+            const summary = getSummaryCards(where, params, joinReviewQueue, decisionRegister);
+            const monthlyTrend = all(`SELECT COALESCE(ui.issue_month, 0) AS month_num, SUM(ui.quantity) AS total_qty, SUM(ui.quantity * ${issueRate}) AS total_cost, 0 AS total_recovery FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.issue_month ORDER BY ui.issue_month ASC`, params);
+            // Preserve the canonical payroll period even for allocations covering several issue months.
+            for (const record of decisionRegister.filter(row => row.decision === 'Deduct')) {
+                const month = Number(record.issue_month || 0);
+                let bucket = monthlyTrend.find(row => Number(row.month_num) === month);
+                if (!bucket) { bucket = { month_num: month, total_qty: 0, total_cost: 0, total_recovery: 0 }; monthlyTrend.push(bucket); }
+                bucket.total_recovery = Number((bucket.total_recovery + record.deduction_amount).toFixed(2));
+            }
+            monthlyTrend.sort((a, b) => a.month_num - b.month_num);
             const itemWise = all(`SELECT ui.item_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.item_name) ORDER BY value DESC LIMIT 15`, params);
             const unitWise = all(`SELECT COALESCE(ui.unit, 'Unknown') AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.unit) ORDER BY value DESC LIMIT 15`, params);
             const topEmployees = all(`SELECT ui.employee_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.employee_code ORDER BY value DESC LIMIT 15`, params);
             const table = getDetailedTable(where, params, joinReviewQueue);
-            return { summary, monthlyTrend, itemWise, unitWise, topEmployees, table, decisionRegister: getDecisionRegister(filters) };
+            return { summary, monthlyTrend, itemWise, unitWise, topEmployees, table, decisionRegister };
         },
 
         getUnitWiseAnalytics(filters) {
             const { where, params, joinReviewQueue } = buildBaseFilter(filters);
-            const summary = getSummaryCards(where, params, joinReviewQueue);
-            const itemWise = all(`SELECT ui.item_name AS label, SUM(ui.quantity) AS value, SUM(ui.quantity * COALESCE(up.item_cost, itm.cost, 0)) AS cost FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.item_name) ORDER BY value DESC`, params);
+            const decisionRegister = getDecisionRegister(filters);
+            const summary = getSummaryCards(where, params, joinReviewQueue, decisionRegister);
+            const itemWise = all(`SELECT ui.item_name AS label, SUM(ui.quantity) AS value, SUM(ui.quantity * ${issueRate}) AS cost FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.item_name) ORDER BY value DESC`, params);
             const topEmployees = all(`SELECT ui.employee_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.employee_code ORDER BY value DESC LIMIT 20`, params);
             const table = getDetailedTable(where, params, joinReviewQueue);
-            return { summary, itemWise, topEmployees, table, decisionRegister: getDecisionRegister(filters) };
+            return { summary, itemWise, topEmployees, table, decisionRegister };
         },
 
         getItemWiseAnalytics(filters) {
             const { where, params, joinReviewQueue } = buildBaseFilter(filters);
-            const summary = getSummaryCards(where, params, joinReviewQueue);
+            const decisionRegister = getDecisionRegister(filters);
+            const summary = getSummaryCards(where, params, joinReviewQueue, decisionRegister);
             const unitWise = all(`SELECT COALESCE(ui.unit, 'Unknown') AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.unit) ORDER BY value DESC LIMIT 20`, params);
             const monthlyTrend = all(`SELECT COALESCE(ui.issue_month, 0) AS month_num, SUM(ui.quantity) AS total_qty FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.issue_month ORDER BY ui.issue_month ASC`, params);
             const topEmployees = all(`SELECT ui.employee_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY ui.employee_code ORDER BY value DESC LIMIT 20`, params);
             const table = getDetailedTable(where, params, joinReviewQueue);
-            return { summary, unitWise, monthlyTrend, topEmployees, table, decisionRegister: getDecisionRegister(filters) };
+            return { summary, unitWise, monthlyTrend, topEmployees, table, decisionRegister };
         },
 
         getEmployeeWiseAnalytics(filters) {
             const { where, params, joinReviewQueue } = buildBaseFilter(filters);
-            const summary = getSummaryCards(where, params, joinReviewQueue);
+            const decisionRegister = getDecisionRegister(filters);
+            const summary = getSummaryCards(where, params, joinReviewQueue, decisionRegister);
             const itemWise = all(`SELECT ui.item_name AS label, SUM(ui.quantity) AS value FROM uniform_issues ui ${joinReviewQueue} ${where} GROUP BY lower(ui.item_name) ORDER BY value DESC`, params);
             const timeline = all(`SELECT ui.issued_at, ui.item_name, ui.quantity, COALESCE(rqi.decision, 'OK') AS decision_status FROM uniform_issues ui ${joinReviewQueue} ${where} ORDER BY ui.issued_at DESC`, params);
             const table = getDetailedTable(where, params, joinReviewQueue);
-            return { summary, itemWise, timeline, table, decisionRegister: getDecisionRegister(filters) };
+            return { summary, itemWise, timeline, table, decisionRegister };
         }
     };
 };

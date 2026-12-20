@@ -7,6 +7,9 @@ function getPayrollRecords(all, filters = {}) {
     const params = [];
     if (filters.fy) { clauses.push('CAST(rq.issue_year AS INTEGER) = ?'); params.push(Number(filters.fy)); }
     if (filters.month) { clauses.push('CAST(rq.issue_month AS INTEGER) = ?'); params.push(Number(filters.month)); }
+    if (filters.unit) { clauses.push("lower(COALESCE(rq.unit, e.unit, '')) = lower(?)"); params.push(filters.unit); }
+    if (filters.employee) { clauses.push('rqi.employee_code = ?'); params.push(filters.employee); }
+    if (filters.item) { clauses.push('lower(rqi.item_name) = lower(?)'); params.push(filters.item); }
     const where = clauses.length ? 'AND ' + clauses.join(' AND ') : '';
     return all(`
         WITH allocation_rows AS (
@@ -19,6 +22,8 @@ function getPayrollRecords(all, filters = {}) {
         )
         SELECT
           MIN(rqi.id) AS id,
+          rq.id AS review_id,
+          MAX(rq.status) AS current_status,
           rqi.decision AS record_type,
           rqi.employee_code,
           COALESCE(MAX(e.employee_name), MAX(rq.employee_name), rqi.employee_code) AS employee_name,
@@ -56,4 +61,31 @@ function getPayrollRecords(all, filters = {}) {
       `, params);
 }
 
-module.exports = { getPayrollRecords };
+// Saved amounts are review-level snapshots, not child-level price histories.
+// Allocate across the affected issues by quantity, rounding cumulative shares so
+// all children add up exactly to the saved amount even across distribution months.
+function deductedIssueAllocationsSql() {
+    return `WITH issue_quantities AS (
+        SELECT review_queue_id AS review_id, uniform_issue_id, SUM(deducted_quantity) AS quantity
+        FROM review_queue_items WHERE COALESCE(is_active, 1) = 1 AND deducted_quantity > 0
+        GROUP BY review_queue_id, uniform_issue_id
+    ), cumulative AS (
+        SELECT *, SUM(quantity) OVER (PARTITION BY review_id) AS total_quantity,
+            SUM(quantity) OVER (PARTITION BY review_id ORDER BY uniform_issue_id ROWS UNBOUNDED PRECEDING) AS cumulative_quantity
+        FROM issue_quantities
+    ), valued AS (
+        SELECT c.*, COALESCE(sd.amount, c.total_quantity * COALESCE(
+            ${policyRateSql("COALESCE(rq.unit, e.unit, '')", "rq.item_name")}, rq.item_cost, 0)) AS total_amount
+        FROM cumulative c JOIN review_queue rq ON rq.id = c.review_id
+        LEFT JOIN (SELECT employee_code, MAX(unit) AS unit FROM employees GROUP BY employee_code) e ON e.employee_code = rq.employee_code
+        LEFT JOIN salary_deductions sd ON sd.id = (
+            SELECT MAX(id) FROM salary_deductions WHERE review_id = c.review_id AND COALESCE(is_active, 1) = 1
+        )
+    )
+    SELECT review_id, uniform_issue_id, quantity, total_amount / total_quantity AS effective_rate,
+        ROUND(total_amount * cumulative_quantity / total_quantity, 2)
+        - ROUND(total_amount * (cumulative_quantity - quantity) / total_quantity, 2) AS amount
+    FROM valued`;
+}
+
+module.exports = { getPayrollRecords, deductedIssueAllocationsSql };
