@@ -1,6 +1,8 @@
 const { calendarCycle, nextCalendarCycle } = require('./hold-review-dates');
 const { normalizeEntitlementLabel, getEntitlementFinancialYear } = require('./entitlement-scope');
 
+const { actualRateSql, policyRateSql, resolveDeductionRate, amountForAdditionalDeduction } = require('./deduction-rates');
+
 module.exports = (context) => {
     const { db, scalar, all, save, audit, now, normalizeLabel, isIgnoredIssueItemName, classifyReviewReason, extractAmount, generateDeductionPdf } = context;
 
@@ -120,14 +122,13 @@ module.exports = (context) => {
         return all(`
             WITH review_totals AS (
                 SELECT rq.id, rq.employee_code, rq.employee_name, rq.unit, rq.issue_period_label,
-                    rq.created_at, rq.excess_qty, rq.item_cost, up.item_cost AS policy_item_cost,
+                    rq.created_at, rq.excess_qty, rq.item_cost, ${actualRateSql('rq.item_name')} AS actual_item_cost, ${policyRateSql('rq.unit', 'rq.item_name')} AS policy_item_cost,
                     COALESCE(SUM(rqi.deducted_quantity), 0) AS sum_deduct,
                     COALESCE(SUM(rqi.waived_quantity), 0) AS sum_waive,
                     COALESCE(SUM(rqi.held_quantity), 0) AS sum_hold,
                     COALESCE(SUM(MAX(0, rqi.quantity - rqi.deducted_quantity - rqi.waived_quantity - rqi.held_quantity)), 0) AS remaining_qty
                 FROM review_queue rq
                 LEFT JOIN review_queue_items rqi ON rqi.review_queue_id = rq.id AND COALESCE(rqi.is_active, 1) = 1
-                LEFT JOIN unit_policies up ON lower(up.unit) = lower(rq.unit) AND lower(up.item_name) = lower(rq.item_name)
                 GROUP BY rq.id
             ), pending_reviews AS (
                 SELECT * FROM review_totals WHERE remaining_qty > 0
@@ -138,7 +139,7 @@ module.exports = (context) => {
                 MAX(rq.unit) AS current_unit,
                 MAX(rq.issue_period_label) AS payroll_month,
                 COUNT(rq.id) AS pending_item_count,
-                SUM(rq.remaining_qty * COALESCE(rq.policy_item_cost, rq.item_cost, 0)) AS estimated_deduction
+                SUM(rq.remaining_qty * COALESCE(rq.actual_item_cost, rq.policy_item_cost, rq.item_cost, 0)) AS estimated_deduction
             FROM pending_reviews rq
             LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
             GROUP BY rq.employee_code
@@ -153,14 +154,13 @@ module.exports = (context) => {
             SELECT 
                 rq.*,
                 COALESCE(e.employee_name, rq.employee_name) AS authoritative_employee_name,
-                COALESCE(up.item_cost, rq.item_cost, 0) AS live_rate,
+                COALESCE(${actualRateSql('rq.item_name')}, ${policyRateSql('rq.unit', 'rq.item_name')}, rq.item_cost, 0) AS live_rate,
                 (SELECT COALESCE(SUM(deducted_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_deduct,
                 (SELECT COALESCE(SUM(waived_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_waive,
                 (SELECT COALESCE(SUM(held_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_hold,
                 (SELECT COALESCE(SUM(MAX(0, quantity - deducted_quantity - waived_quantity - held_quantity)), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as remaining_qty
             FROM review_queue rq
             LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
-            LEFT JOIN unit_policies up ON lower(up.unit) = lower(rq.unit) AND lower(up.item_name) = lower(rq.item_name)
             WHERE rq.employee_code = ?
             ORDER BY CASE WHEN rq.status = 'Pending' THEN 0 ELSE 1 END, rq.created_at DESC
         `, [employeeCode]);
@@ -291,11 +291,12 @@ module.exports = (context) => {
             const newStatus = Number(totals.pending) > 0 ? 'Pending' : (Number(totals.hold) > 0 ? 'Held' : 'Completed');
             db.run("UPDATE review_queue SET status = ?, decided_at = ? WHERE id = ?", [newStatus, now(), Number(reviewId)]);
 
+            const amount = Number(totals.deduct) > 0
+                ? amountForAdditionalDeduction(scalar, review, Number(totals.deduct) - (decision === 'Deduct' ? qty : 0), Number(totals.deduct)) : 0;
             db.run("UPDATE salary_deductions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [Number(reviewId)]);
             if (Number(totals.deduct) > 0) {
-                const rate = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || '', review.item_name]) ?? review.item_cost ?? 0;
                 db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
-                    [review.id, review.employee_code, review.employee_name, review.unit || '', review.issue_month || null, review.issue_year || null, review.issue_period_label || '', Number(totals.deduct) * Number(rate), review.reason, now(), resolvedBy, now(), `Hold resolution: ${reason}`]);
+                    [review.id, review.employee_code, review.employee_name, review.unit || '', review.issue_month || null, review.issue_year || null, review.issue_period_label || '', amount, review.reason, now(), resolvedBy, now(), `Hold resolution: ${reason}`]);
             }
             db.run("UPDATE waive_records SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [Number(reviewId)]);
             if (Number(totals.waive) > 0) {
@@ -409,6 +410,7 @@ module.exports = (context) => {
 
         db.run("BEGIN TRANSACTION");
         try {
+            const previousDeduct = Number(scalar("SELECT COALESCE(SUM(deducted_quantity), 0) FROM review_queue_items WHERE review_queue_id = ? AND COALESCE(is_active, 1) = 1", [Number(action.id)]));
             if (action.quantity_decisions) {
                 const amounts = {
                     Deduct: Number(action.quantity_decisions.deduct || 0),
@@ -507,13 +509,9 @@ module.exports = (context) => {
 
             db.run("UPDATE review_queue SET status = ?, remarks = ?, decided_at = ? WHERE id = ?", [newStatus, action.reason, now(), Number(action.id)]);
 
+            const amount = totalDeduct > 0 ? amountForAdditionalDeduction(scalar, review, previousDeduct, totalDeduct) : 0;
             db.run("UPDATE salary_deductions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [Number(action.id)]);
             if (totalDeduct > 0) {
-                let liveCost = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || "", review.item_name]);
-                if (liveCost === undefined || liveCost === null) {
-                    liveCost = review.item_cost || 0;
-                }
-                const amount = totalDeduct * liveCost;
                 db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                     [review.id, review.employee_code, review.employee_name, review.unit || "", review.issue_month || null, review.issue_year || null, review.issue_period_label || "", amount, action.reason, now(), approvedBy, now(), '']
                 );
@@ -574,7 +572,7 @@ module.exports = (context) => {
             if (destination === oldDecision) throw new Error("The new decision is the same as the current decision.");
             const parentId = Number(oldItem.review_queue_id);
             const review = all("SELECT * FROM review_queue WHERE id = ?", [parentId])[0];
-            const currentPrice = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || '', oldItem.item_name]) ?? review.item_cost ?? 0;
+            const currentPrice = resolveDeductionRate(scalar, review, oldItem.item_name);
             const oldPrice = Number(review.item_cost || 0);
 
             db.run("BEGIN TRANSACTION");
@@ -606,7 +604,7 @@ module.exports = (context) => {
                 db.run("UPDATE waive_records SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 db.run("UPDATE review_decisions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 if (totals.deduct > 0) {
-                    const amount = totals.deduct * currentPrice;
+                    const amount = Math.round(totals.deduct * currentPrice * 100) / 100;
                     db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                         [review.id, review.employee_code, review.employee_name, review.unit || '', review.issue_month || null, review.issue_year || null, review.issue_period_label || '', amount, review.reason, now(), correctedBy, now(), `Correction: ${reason}`]);
                     const deduction = all("SELECT * FROM salary_deductions WHERE review_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1", [parentId])[0];
@@ -638,7 +636,7 @@ module.exports = (context) => {
         const decisionToSave = newDecision === 'No Action' ? 'Pending' : newDecision;
         if (oldItem.decision === decisionToSave) return;
         const parentReviewBefore = all("SELECT * FROM review_queue WHERE id = ?", [Number(oldItem.review_queue_id)])[0];
-        const currentPrice = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [parentReviewBefore?.unit || '', oldItem.item_name]) ?? parentReviewBefore?.item_cost ?? 0;
+        const currentPrice = resolveDeductionRate(scalar, parentReviewBefore, oldItem.item_name);
         const oldPrice = Number(parentReviewBefore?.item_cost || 0);
 
         db.run("BEGIN TRANSACTION");
@@ -683,11 +681,7 @@ module.exports = (context) => {
             db.run("UPDATE review_queue SET item_cost = ?, estimated_amount = excess_qty * ? WHERE id = ?", [currentPrice, currentPrice, parentId]);
 
             if (totalDeduct > 0) {
-                let liveCost = scalar("SELECT item_cost FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)", [review.unit || "", review.item_name]);
-                if (liveCost === undefined || liveCost === null) {
-                    liveCost = review.item_cost || 0;
-                }
-                const amount = totalDeduct * liveCost;
+                const amount = Math.round(totalDeduct * currentPrice * 100) / 100;
                 
                 db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                     [review.id, review.employee_code, review.employee_name, review.unit || "", review.issue_month || null, review.issue_year || null, review.issue_period_label || "", amount, review.reason, now(), correctedBy, now(), `Correction Applied: ${reason}`]);
