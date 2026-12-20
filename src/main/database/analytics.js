@@ -1,3 +1,4 @@
+const { getPayrollRecords } = require('./payroll-records');
 module.exports = ({ db, scalar, all }) => {
 
     db.run("CREATE INDEX IF NOT EXISTS idx_analytics_issues_period ON uniform_issues(issue_year, issue_month)");
@@ -380,48 +381,11 @@ module.exports = ({ db, scalar, all }) => {
         // and accurately pulling historical policy costs.
         // =========================================================
         getPayrollSummaryAnalytics(filters) {
-            let where = "WHERE rqi.decision = 'Deduct' AND COALESCE(rqi.is_active, 1) = 1";
-            const params = [];
+            const deductions = getPayrollRecords(all, filters || {})
+                .filter(row => row.record_type === 'Deduct')
+                .sort((a, b) => String(a.employee_code).localeCompare(String(b.employee_code))
+                    || Number(a.issue_year) - Number(b.issue_year) || Number(a.issue_month) - Number(b.issue_month));
 
-            if (filters.fy) {
-                // Strict CAST ensures exact matching, preventing SQLite loose type issues
-                where += " AND CAST(rq.issue_year AS INTEGER) = ?";
-                params.push(Number(filters.fy));
-            }
-            if (filters.month) {
-                where += " AND CAST(rq.issue_month AS INTEGER) = ?";
-                params.push(Number(filters.month));
-            }
-
-            // Fetch raw finalized deduction records natively grouped
-            // COALESCE(up.item_cost, rq.item_cost, 0) mimics EXACTLY how the Payroll Register calculates total amount
-            const query = `
-                WITH allocation_rows AS (
-                  SELECT id, review_queue_id, employee_code, item_name, is_active, deducted_quantity AS quantity, 'Deduct' AS decision
-                  FROM review_queue_items WHERE deducted_quantity > 0
-                )
-                SELECT 
-                    rqi.employee_code,
-                    COALESCE(MAX(e.employee_name), MAX(rq.employee_name), rqi.employee_code) AS employee_name,
-                    COALESCE(MAX(rq.unit), MAX(e.unit), '') AS unit,
-                    MAX(rq.issue_month) AS issue_month,
-                    MAX(rq.issue_year) AS issue_year,
-                    MAX(rq.issue_period_label) AS issue_period_label,
-                    rqi.item_name,
-                    SUM(rqi.quantity) as quantity,
-                    COALESCE(MAX(up.item_cost), MAX(rq.item_cost), MAX(itm.cost), 0) AS rate
-                FROM allocation_rows rqi
-                JOIN review_queue rq ON rq.id = rqi.review_queue_id
-                LEFT JOIN employees e ON e.employee_code = rqi.employee_code
-                LEFT JOIN uniform_items itm ON lower(rqi.item_name) = lower(itm.item_name)
-                LEFT JOIN unit_policies up ON lower(up.unit) = lower(COALESCE(rq.unit, e.unit, '')) AND lower(up.item_name) = lower(rqi.item_name)
-                ${where}
-                GROUP BY rqi.employee_code, rq.issue_period_label, rq.issue_month, rq.issue_year, rqi.item_name
-                ORDER BY rqi.employee_code, rq.issue_year, rq.issue_month
-            `;
-
-            const deductions = all(query, params);
-            
             // Fetch ALL Registered Inventory Items dynamically to ensure dynamic columns exist
             const allItems = all("SELECT item_name FROM uniform_items ORDER BY item_name ASC").map(r => r.item_name);
             const uniqueItems = new Set(allItems);
@@ -454,11 +418,11 @@ module.exports = ({ db, scalar, all }) => {
                 
                 const empData = grouped.get(key);
                 const qty = Number(row.quantity || 0);
-                const rate = Number(row.rate || 0);
+                const amount = Number(row.amount || 0);
                 
                 // Aggregate items and True Exact Total Amount
                 empData.items[row.item_name] = (empData.items[row.item_name] || 0) + qty;
-                empData.total_amount += (qty * rate); 
+                empData.total_amount += amount;
             });
             
             const itemsList = Array.from(uniqueItems).sort();

@@ -1,0 +1,36 @@
+// Actual price is global per item. Zero is also used by legacy auto-created
+// price rows, so keep the existing fallback until zero/missing rates are specified.
+function actualRateSql(itemExpression) {
+    return `(SELECT ap.actual_price FROM actual_item_prices ap
+        WHERE lower(trim(ap.item_name)) = lower(trim(${itemExpression}))
+          AND ap.actual_price > 0
+        ORDER BY ap.updated_at DESC, ap.item_name LIMIT 1)`;
+}
+
+function policyRateSql(unitExpression, itemExpression) {
+    return `(SELECT up.item_cost FROM unit_policies up
+        WHERE lower(trim(up.unit)) = lower(trim(${unitExpression}))
+          AND lower(trim(up.item_name)) = lower(trim(${itemExpression}))
+        ORDER BY up.id DESC LIMIT 1)`;
+}
+
+function resolveDeductionRate(scalar, review, itemName = review?.item_name) {
+    const rate = scalar(`SELECT COALESCE(${actualRateSql('?')}, ${policyRateSql('?', '?')}, ?, 0)`,
+        [itemName || '', review?.unit || '', itemName || '', review?.item_cost ?? 0]);
+    return Number(rate);
+}
+
+// A later approval in a partially completed review must not reprice units
+// already approved. Explicit Correction Centre actions retain their existing
+// behavior of recalculating the corrected review at the current rate.
+function amountForAdditionalDeduction(scalar, review, previousQuantity, finalQuantity) {
+    const previousAmount = scalar(`SELECT (SELECT amount FROM salary_deductions
+        WHERE review_id = ? AND COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 1)`, [review.id]);
+    const rate = resolveDeductionRate(scalar, review);
+    const amount = previousAmount == null
+        ? finalQuantity * rate
+        : Number(previousAmount) + Math.max(0, finalQuantity - previousQuantity) * rate;
+    return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+module.exports = { actualRateSql, policyRateSql, resolveDeductionRate, amountForAdditionalDeduction };
