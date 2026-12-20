@@ -32,10 +32,10 @@
         <button class="nav-button" data-view="dashboard">Dashboard</button>
         <button class="nav-button" data-view="import">Import Excel</button>
         <button class="nav-button" data-view="employees">Employees</button>
-        <button class="nav-button" data-view="issues">Distribution Register</button>
-        <button class="nav-button" data-view="policies">Entitlements</button>
-        <button class="nav-button" data-view="review">Review Queue</button>
-        <button class="nav-button" data-view="deductions">Payroll Register</button>
+        <button class="nav-button" data-view="issues">Uniform Records</button>
+        <button class="nav-button" data-view="policies">Rules &amp; Prices</button>
+        <button class="nav-button" data-view="review">Pending Approvals</button>
+        <button class="nav-button" data-view="deductions">Salary Deductions</button>
         
         <div class="nav-header">Analytics Reports</div>
         <button class="nav-button" data-view="analytics_monthly">Monthly Report</button>
@@ -44,7 +44,7 @@
         <button class="nav-button" data-view="analytics_item">Item Wise Report</button>
         <button class="nav-button" data-view="analytics_employee">Employee Wise Report</button>
         <!-- FIXED: Replaced <a> tag with proper nav-button for consistent styling and routing -->
-        <button class="nav-button" data-view="analytics_payroll_summary">Payroll Deduction Summary</button>
+        <button class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
         <button class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
       </nav>
 
@@ -110,7 +110,7 @@
           <div class="dashboard-actions" aria-label="Quick actions">
             <span class="dashboard-action-label">Start or review work</span>
             <button class="secondary" onclick="setView('import')"><span aria-hidden="true">⇧</span> Import Excel</button>
-            <button class="secondary" onclick="setView('review')"><span aria-hidden="true">✓</span> Review Queue</button>
+            <button class="secondary" onclick="setView('review')"><span aria-hidden="true">✓</span> Pending Approvals</button>
           </div>
         </section>
 
@@ -151,7 +151,7 @@
             </div>
             <div class="panel dashboard-quick-actions">
               <div class="section-heading"><div><span class="eyebrow">SHORTCUTS</span><h3>Quick Actions</h3></div></div>
-              <button class="dashboard-quick-action" type="button" onclick="setView('deductions')"><span class="quick-action-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span><strong>Payroll Register</strong><small>View payroll deductions</small></span><b aria-hidden="true">›</b></button>
+              <button class="dashboard-quick-action" type="button" onclick="setView('deductions')"><span class="quick-action-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span><strong>Salary Deductions</strong><small>View payroll deductions</small></span><b aria-hidden="true">›</b></button>
               <button class="dashboard-quick-action" type="button" onclick="setView('analytics_monthly')"><span class="quick-action-icon"><svg><use href="#dash-icon-trend"/></svg></span><span><strong>Reports &amp; Analytics</strong><small>Explore operational reports</small></span><b aria-hidden="true">›</b></button>
             </div>
           </aside>
@@ -243,7 +243,7 @@
         </div>
         <div class="panel">
           <div class="panel-title-row">
-            <h3>Employee Distribution Register</h3>
+            <h3>Employee Uniform Records</h3>
             <div class="row-actions">
               <button id="loadMoreDistributionBtn" type="button">Load More</button>
               <button id="loadAllDistributionBtn" type="button">Load All</button>
@@ -360,7 +360,7 @@
               </div>
             </div>
 
-            <h3 style="margin: 20px 0 16px 0;">Review Queue Cards</h3>
+            <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
             <div id="reviewStage2Cards" style="display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));">
             </div>
 
@@ -419,7 +419,7 @@
       <section class="view" id="deductions">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; background: #131922;">
           <div style="display: flex; align-items: center; gap: 16px;">
-             <h3 style="margin: 0;">Live Payroll Register</h3>
+             <h3 style="margin: 0;">Live Salary Deductions</h3>
           </div>
           <div style="display: flex; gap: 10px;">
              <button class="primary" onclick="openArchiveRegisterModal()">Archive Current Register</button>
@@ -435,9 +435,9 @@
       <!-- Policies / Entitlements View -->
       <section class="view" id="policies">
           <div class="panel review-mode-panel entitlement-section">
-            <div class="panel-heading"><div><h3>Review Queue Calculation Mode</h3><p>Choose which entitlement rules determine quantities available for review.</p></div></div>
+            <div class="panel-heading"><div><h3>Pending Approvals Calculation Mode</h3><p>Choose which entitlement rules determine quantities available for review.</p></div></div>
             <form id="reviewCalculationModeForm" class="policy-form">
-              <select id="reviewCalculationMode" name="mode" aria-label="Review Queue Calculation Mode">
+              <select id="reviewCalculationMode" name="mode" aria-label="Pending Approvals Calculation Mode">
                 <option value="item_annual">Item-wise Annual</option>
                 <option value="unit_wise">Unit-wise</option>
                 <option value="combined">Combined (Both)</option>
@@ -1136,7 +1136,7 @@
       <div class="modal" style="width: 480px;">
         <div class="modal-header">
           <div>
-            <h3>Archive Payroll Register</h3>
+            <h3>Archive Salary Deductions</h3>
             <p>Save the current live register into a historical read-only report.</p>
           </div>
           <button type="button" class="secondary" onclick="closeArchiveRegisterModal()">✕</button>

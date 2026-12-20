@@ -15,7 +15,7 @@ function renderDeductions() {
 
     container.innerHTML = `
         <div class="mini-stats" style="margin-bottom: 18px; grid-template-columns: repeat(4, 1fr);">
-            <article><span>Payroll Register</span><strong style="font-size: 16px;">Live</strong></article>
+            <article><span>Salary Deductions</span><strong style="font-size: 16px;">Live</strong></article>
             <article><span>Deduct Rows</span><strong style="font-size: 16px;">${deductions.length}</strong></article>
             <article><span>Waive / Hold Rows</span><strong style="font-size: 16px;">${waives.length} / ${holds.length}</strong></article>
             <article><span>Total Recovery</span><strong class="text-red" style="font-size: 16px;">${formatCompactMoney(totalRecovery)}</strong></article>
@@ -23,7 +23,7 @@ function renderDeductions() {
 
         <div class="panel">
           <div style="margin-bottom: 15px;">
-            <h3 style="margin: 0;">Salary Deduction Register</h3>
+            <h3 style="margin: 0;">Salary Deductions</h3>
           </div>
           <div class="table-wrap">
             <table>
