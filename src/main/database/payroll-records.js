@@ -27,6 +27,7 @@ function getPayrollRecords(all, filters = {}) {
           rqi.decision AS record_type,
           rqi.employee_code,
           COALESCE(MAX(e.employee_name), MAX(rq.employee_name), rqi.employee_code) AS employee_name,
+          MAX(e.father_name) AS father_name,
           COALESCE(MAX(rq.unit), MAX(e.unit), '') AS unit,
           rqi.item_name,
           SUM(rqi.quantity) AS quantity,
@@ -46,7 +47,7 @@ function getPayrollRecords(all, filters = {}) {
           MAX(rqi.is_corrected) AS is_corrected
         FROM allocation_rows rqi
         JOIN review_queue rq ON rq.id = rqi.review_queue_id
-        LEFT JOIN (SELECT employee_code, MAX(employee_name) AS employee_name, MAX(unit) AS unit FROM employees GROUP BY employee_code) e ON e.employee_code = rqi.employee_code
+        LEFT JOIN (SELECT employee_code, MAX(employee_name) AS employee_name, MAX(father_name) AS father_name, MAX(unit) AS unit FROM employees GROUP BY employee_code) e ON e.employee_code = rqi.employee_code
 
         LEFT JOIN (
           SELECT d.review_id, d.amount

@@ -1,7 +1,7 @@
 const { calendarCycle, nextCalendarCycle } = require('./hold-review-dates');
 const { normalizeEntitlementLabel, getEntitlementFinancialYear } = require('./entitlement-scope');
 
-const { actualRateSql, policyRateSql, resolveDeductionRate, amountForAdditionalDeduction } = require('./deduction-rates');
+const { policyRateSql, resolveDeductionRate, requireDeductionRate, amountForAdditionalDeduction } = require('./deduction-rates');
 
 module.exports = (context) => {
     const { db, scalar, all, save, audit, now, normalizeLabel, isIgnoredIssueItemName, classifyReviewReason, extractAmount, generateDeductionPdf } = context;
@@ -122,7 +122,7 @@ module.exports = (context) => {
         return all(`
             WITH review_totals AS (
                 SELECT rq.id, rq.employee_code, rq.employee_name, rq.unit, rq.issue_period_label,
-                    rq.created_at, rq.excess_qty, rq.item_cost, ${actualRateSql('rq.item_name')} AS actual_item_cost, ${policyRateSql('rq.unit', 'rq.item_name')} AS policy_item_cost,
+                    rq.created_at, rq.excess_qty, rq.item_cost, ${policyRateSql('rq.unit', 'rq.item_name')} AS policy_item_cost,
                     COALESCE(SUM(rqi.deducted_quantity), 0) AS sum_deduct,
                     COALESCE(SUM(rqi.waived_quantity), 0) AS sum_waive,
                     COALESCE(SUM(rqi.held_quantity), 0) AS sum_hold,
@@ -139,7 +139,8 @@ module.exports = (context) => {
                 MAX(rq.unit) AS current_unit,
                 MAX(rq.issue_period_label) AS payroll_month,
                 COUNT(rq.id) AS pending_item_count,
-                SUM(rq.remaining_qty * COALESCE(rq.actual_item_cost, rq.policy_item_cost, rq.item_cost, 0)) AS estimated_deduction
+                SUM(rq.remaining_qty * COALESCE(rq.policy_item_cost, 0)) AS estimated_deduction,
+                SUM(CASE WHEN rq.policy_item_cost IS NULL OR rq.policy_item_cost <= 0 THEN 1 ELSE 0 END) AS missing_rate_count
             FROM pending_reviews rq
             LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
             GROUP BY rq.employee_code
@@ -154,7 +155,8 @@ module.exports = (context) => {
             SELECT 
                 rq.*,
                 COALESCE(e.employee_name, rq.employee_name) AS authoritative_employee_name,
-                COALESCE(${actualRateSql('rq.item_name')}, ${policyRateSql('rq.unit', 'rq.item_name')}, rq.item_cost, 0) AS live_rate,
+                ${policyRateSql('rq.unit', 'rq.item_name')} AS live_rate,
+                (SELECT amount FROM salary_deductions WHERE review_id = rq.id AND COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 1) AS approved_amount,
                 (SELECT COALESCE(SUM(deducted_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_deduct,
                 (SELECT COALESCE(SUM(waived_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_waive,
                 (SELECT COALESCE(SUM(held_quantity), 0) FROM review_queue_items WHERE review_queue_id = rq.id AND COALESCE(is_active, 1) = 1) as sum_hold,
@@ -572,7 +574,7 @@ module.exports = (context) => {
             if (destination === oldDecision) throw new Error("The new decision is the same as the current decision.");
             const parentId = Number(oldItem.review_queue_id);
             const review = all("SELECT * FROM review_queue WHERE id = ?", [parentId])[0];
-            const currentPrice = resolveDeductionRate(scalar, review, oldItem.item_name);
+            const currentPrice = resolveDeductionRate(scalar, review, oldItem.item_name) ?? 0;
             const oldPrice = Number(review.item_cost || 0);
 
             db.run("BEGIN TRANSACTION");
@@ -604,7 +606,7 @@ module.exports = (context) => {
                 db.run("UPDATE waive_records SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 db.run("UPDATE review_decisions SET is_active = 0 WHERE review_id = ? AND COALESCE(is_active, 1) = 1", [parentId]);
                 if (totals.deduct > 0) {
-                    const amount = Math.round(totals.deduct * currentPrice * 100) / 100;
+                    const amount = Math.round(totals.deduct * requireDeductionRate(scalar, review, oldItem.item_name) * 100) / 100;
                     db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                         [review.id, review.employee_code, review.employee_name, review.unit || '', review.issue_month || null, review.issue_year || null, review.issue_period_label || '', amount, review.reason, now(), correctedBy, now(), `Correction: ${reason}`]);
                     const deduction = all("SELECT * FROM salary_deductions WHERE review_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1", [parentId])[0];
@@ -636,7 +638,7 @@ module.exports = (context) => {
         const decisionToSave = newDecision === 'No Action' ? 'Pending' : newDecision;
         if (oldItem.decision === decisionToSave) return;
         const parentReviewBefore = all("SELECT * FROM review_queue WHERE id = ?", [Number(oldItem.review_queue_id)])[0];
-        const currentPrice = resolveDeductionRate(scalar, parentReviewBefore, oldItem.item_name);
+        const currentPrice = resolveDeductionRate(scalar, parentReviewBefore, oldItem.item_name) ?? 0;
         const oldPrice = Number(parentReviewBefore?.item_cost || 0);
 
         db.run("BEGIN TRANSACTION");
@@ -681,7 +683,7 @@ module.exports = (context) => {
             db.run("UPDATE review_queue SET item_cost = ?, estimated_amount = excess_qty * ? WHERE id = ?", [currentPrice, currentPrice, parentId]);
 
             if (totalDeduct > 0) {
-                const amount = Math.round(totalDeduct * currentPrice * 100) / 100;
+                const amount = Math.round(totalDeduct * requireDeductionRate(scalar, review, oldItem.item_name) * 100) / 100;
                 
                 db.run(`INSERT INTO salary_deductions (review_id, employee_code, employee_name, unit, issue_month, issue_year, issue_period_label, amount, reason, status, created_at, approved_by, approval_date, remarks, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending Payroll', ?, ?, ?, ?, 1)`,
                     [review.id, review.employee_code, review.employee_name, review.unit || "", review.issue_month || null, review.issue_year || null, review.issue_period_label || "", amount, review.reason, now(), correctedBy, now(), `Correction Applied: ${reason}`]);

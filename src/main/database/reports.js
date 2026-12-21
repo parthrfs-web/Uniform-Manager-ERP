@@ -1,4 +1,5 @@
 const { getPayrollRecords } = require('./payroll-records');
+const { policyRateSql } = require('./deduction-rates');
 const getMissingAnnualPolicySuggestions = require('./missing-annual-policy-suggestions');
 const { getRecognizedAnnualItems, ensureAnnualPoliciesForRecognizedItems } = require('./annual-policy-sync');
 const { parseIssuePeriod } = require('../import/smart-importer');
@@ -194,10 +195,11 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           JOIN (SELECT review_id, MAX(id) AS id FROM salary_deductions WHERE COALESCE(is_active, 1) = 1 GROUP BY review_id) latest
             ON latest.id = d.id
         ), deducted_totals AS (
-          SELECT review_queue_id, SUM(deducted_quantity) AS quantity
+          SELECT id, review_queue_id,
+            SUM(deducted_quantity) OVER (PARTITION BY review_queue_id) AS quantity,
+            SUM(deducted_quantity) OVER (PARTITION BY review_queue_id ORDER BY id ROWS UNBOUNDED PRECEDING) AS cumulative_qty
           FROM review_queue_items
-          WHERE COALESCE(is_active, 1) = 1
-          GROUP BY review_queue_id
+          WHERE COALESCE(is_active, 1) = 1 AND deducted_quantity > 0
         ), allocation_rows AS (
           SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, is_corrected, is_active,
                  deducted_quantity AS quantity, 'Deduct' AS decision FROM review_queue_items WHERE deducted_quantity > 0 AND COALESCE(is_active, 1) = 1
@@ -218,8 +220,9 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           SUM(rqi.quantity) AS quantity,
           CASE WHEN rqi.decision = 'Deduct' THEN
             CASE WHEN MAX(sd.amount) IS NOT NULL AND MAX(dt.quantity) > 0
-              THEN SUM(rqi.quantity) * MAX(sd.amount) / MAX(dt.quantity)
-              ELSE SUM(rqi.quantity * COALESCE(up.item_cost, rq.item_cost, 0)) END
+              THEN ROUND(MAX(sd.amount) * MAX(dt.cumulative_qty) / MAX(dt.quantity), 2)
+                 - ROUND(MAX(sd.amount) * (MAX(dt.cumulative_qty) - SUM(rqi.quantity)) / MAX(dt.quantity), 2)
+              ELSE SUM(rqi.quantity * COALESCE(${policyRateSql("COALESCE(rq.unit, e.unit, '')", "rqi.item_name")}, rq.item_cost, 0)) END
             ELSE 0 END AS amount,
           MAX(rq.issue_month) AS issue_month,
           MAX(rq.issue_year) AS issue_year,
@@ -229,9 +232,8 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
         FROM allocation_rows rqi
         JOIN review_queue rq ON rq.id = rqi.review_queue_id
         LEFT JOIN employees e ON e.employee_code = rqi.employee_code
-        LEFT JOIN unit_policies up ON lower(up.unit) = lower(COALESCE(rq.unit, e.unit, '')) AND lower(up.item_name) = lower(rqi.item_name)
         LEFT JOIN active_deductions sd ON sd.review_id = rq.id
-        LEFT JOIN deducted_totals dt ON dt.review_queue_id = rq.id
+        LEFT JOIN deducted_totals dt ON dt.id = rqi.id
         WHERE rqi.decision IN ('Deduct', 'Waive', 'Hold') 
           AND COALESCE(rqi.is_active, 1) = 1
         GROUP BY rq.id, rqi.id, rqi.decision, rqi.item_name, rqi.employee_code

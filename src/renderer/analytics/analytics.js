@@ -261,17 +261,22 @@ function renderPayrollSummaryTable(data) {
     let ths = `<th style="width:60px;">Sr No</th>
                <th>Employee Code</th>
                <th>Employee Name</th>
+               <th>Father Name</th>
                <th>Unit Name</th>
                <th>Payroll Month</th>`;
                
     items.forEach(item => { ths += `<th>${escapeHtmlLocal(item)}</th>`; });
     ths += `<th style="min-width:140px;">Total Deduction Amount (₹)</th>`;
     
+    const info = new Map((data.itemInfo || []).map(entry => [entry.item, entry]));
+    const metaRows = [['Max Supplied P.A.', 'max_supplied_pa'], ['Deduction Rate', 'deduction_rate'], ['Actual Rate', 'actual_rate']]
+        .map(([label, key]) => `<tr><th colspan="6">${label}</th>${items.map(item => `<th>${escapeHtmlLocal(String(info.get(item)?.[key] ?? 'N/A'))}</th>`).join('')}<th></th></tr>`).join('');
     // Dynamic Table Rows
     let trs = rows.map((r, index) => {
         let tds = `<td>${index + 1}</td>
                    <td>${escapeHtmlLocal(r.employee_code)}</td>
                    <td>${escapeHtmlLocal(r.employee_name)}</td>
+                   <td>${escapeHtmlLocal(r.father_name || "")}</td>
                    <td>${escapeHtmlLocal(r.unit)}</td>
                    <td>${escapeHtmlLocal(r.payroll_month)}</td>`;
                    
@@ -288,10 +293,11 @@ function renderPayrollSummaryTable(data) {
     <div class="panel flush" style="margin-top: 0;">
         <div class="table-wrap" style="max-height: 600px; overflow: auto;">
             <table>
-                <thead><tr>${ths}</tr></thead>
+                <thead>${metaRows}<tr>${ths}</tr></thead>
                 <tbody>${trs}</tbody>
             </table>
         </div>
+        <p class="muted" style="padding: 0 16px 14px;">Actual Rate and annual limits show current settings. Deduction Rate shows approved effective rates (Varies when different); items without approved deductions show current configured rates. Totals use saved payroll amounts.</p>
     </div>`;
 }
 
@@ -545,17 +551,19 @@ document.addEventListener('click', async (e) => {
             }
 
             const items = data.items || [];
-            const headers = ["Sr No", "Employee Code", "Employee Name", "Unit Name", "Payroll Month"];
+            const headers = ["Sr No", "Employee Code", "Employee Name", "Father Name", "Unit Name", "Payroll Month"];
             items.forEach(i => headers.push(i));
             headers.push("Total Deduction Amount (₹)");
             
             const rows = data.rows.map((r, index) => {
-                const rowArr = [index + 1, r.employee_code, r.employee_name, r.unit, r.payroll_month];
+                const rowArr = [index + 1, r.employee_code, r.employee_name, r.father_name || "", r.unit, r.payroll_month];
                 items.forEach(i => rowArr.push(r.items[i] || 0)); 
                 rowArr.push(r.total_amount);
                 return rowArr;
             });
             
+            const info = new Map((data.itemInfo || []).map(entry => [entry.item, entry]));
+            const meta = (label, key) => ['', '', '', '', '', label, ...items.map(item => info.get(item)?.[key] ?? 'N/A'), ''];
             const filters = AnalyticsState.filters['payroll_summary'];
             const periodStr = (filters.month || filters.fy) ? `${filters.month || ''}_${filters.fy || ''}`.replace(/^_|_$/g, '') : 'All_Periods';
 
@@ -570,6 +578,15 @@ document.addEventListener('click', async (e) => {
                     "Total Deduction Amount": `Rs. ${data.rows.reduce((sum, r) => sum + r.total_amount, 0).toFixed(2)}`
                 },
                 headers,
+                worksheetRows: [
+                    [`PAYROLL DEDUCTION SUMMARY - ${periodStr.replace('_', ' ').toUpperCase()}`],
+                    meta('Max Supplied P.A.', 'max_supplied_pa'),
+                    meta('Deduction Rate', 'deduction_rate'),
+                    meta('Actual Rate', 'actual_rate'),
+                    headers,
+                    ...rows
+                ],
+                columnWidths: [7, 15, 28, 24, 18, 17, ...items.map(() => 18), 24],
                 data: rows
             };
 

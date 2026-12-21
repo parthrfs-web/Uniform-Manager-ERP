@@ -75,6 +75,7 @@ function assertCycle(date, expected) {
   assert.strictEqual(Number(savedItem.remaining_quantity), heldQuantity);
   assert.strictEqual(savedItem.hold_history.filter((row) => row.event_type === 'Reopened').reduce((sum, row) => sum + Number(row.quantity), 0), heldQuantity);
 
+  db.upsertPolicy({ unit: "Hold Test Unit", item_name: "Coverall", yearly_entitlement: 0, item_cost: 100 });
   const deducted = 1;
   const heldAgain = heldQuantity - deducted;
   assert(heldAgain > 0, 'Fixture should have enough quantity to exercise partial re-hold.');

@@ -362,7 +362,7 @@ module.exports = ({ db, scalar, all }) => {
                     || Number(a.issue_year) - Number(b.issue_year) || Number(a.issue_month) - Number(b.issue_month));
 
             // Fetch ALL Registered Inventory Items dynamically to ensure dynamic columns exist
-            const allItems = all("SELECT item_name FROM uniform_items ORDER BY item_name ASC").map(r => r.item_name);
+            const allItems = all("SELECT item_name FROM uniform_items UNION SELECT item_name FROM actual_item_prices ORDER BY item_name ASC").map(r => r.item_name);
             const uniqueItems = new Set(allItems);
             
             // Group deeply by Employee + Payroll Month to flatten structure for columns
@@ -378,12 +378,13 @@ module.exports = ({ db, scalar, all }) => {
                     periodLabel = row.issue_year ? `${mName} ${row.issue_year}`.trim() : (mName || "Unknown");
                 }
                 
-                const key = `${row.employee_code}|${periodLabel}`;
+                const key = JSON.stringify([row.employee_code, String(row.unit || "").trim().toLowerCase(), row.issue_year, row.issue_month, periodLabel]);
                 
                 if (!grouped.has(key)) {
                     grouped.set(key, {
                         employee_code: row.employee_code,
                         employee_name: row.employee_name,
+                        father_name: row.father_name || "",
                         unit: row.unit,
                         payroll_month: periodLabel,
                         total_amount: 0,
@@ -401,9 +402,40 @@ module.exports = ({ db, scalar, all }) => {
             });
             
             const itemsList = Array.from(uniqueItems).sort();
-            const rows = Array.from(grouped.values()).map((row, index) => ({ sr_no: index + 1, ...row }));
-            
-            return { items: itemsList, rows };
+            const rows = Array.from(grouped.values()).map((row, index) => ({ sr_no: index + 1, ...row, total_amount: Number(row.total_amount.toFixed(2)) }));
+            // One metadata column for each report item. The current entitlement and
+            // actual price are settings; the effective deduction rate is historical
+            // for items with approvals. Never suggest a single rate when it varies.
+            const normalize = value => String(value || '').trim().toLowerCase();
+            const display = (values) => {
+                const unique = [...new Set(values.map(value => value == null ? 'N/A' : value))];
+                return unique.length > 1 ? 'Varies' : (unique[0] ?? 'N/A');
+            };
+            const contexts = [...new Map(deductions.map(row => {
+                const year = row.issue_year && row.issue_month ? Number(row.issue_year) - (Number(row.issue_month) < 4 ? 1 : 0) : null;
+                return [JSON.stringify([normalize(row.unit), year]), { unit: normalize(row.unit), year }];
+            })).values()];
+            const policyMap = new Map(all('SELECT unit, item_name, item_cost, yearly_entitlement FROM unit_policies ORDER BY id')
+                .map(row => [JSON.stringify([normalize(row.unit), normalize(row.item_name)]), row]));
+            const annualMap = new Map(all("SELECT item_name, financial_year, allowed_quantity FROM annual_policies WHERE lower(trim(COALESCE(status, 'Active'))) IN ('active', 'unconfigured') ORDER BY id")
+                .map(row => [JSON.stringify([normalize(row.item_name), Number(row.financial_year)]), Number(row.allowed_quantity)]));
+            const actualMap = new Map(all('SELECT item_name, actual_price FROM actual_item_prices ORDER BY updated_at, item_name')
+                .map(row => [normalize(row.item_name), Number(row.actual_price)]));
+            const mode = scalar("SELECT setting_value FROM app_settings WHERE setting_key = 'review_queue_calculation_mode'");
+            const itemInfo = itemsList.map(item => {
+                const key = normalize(item);
+                const approved = deductions.filter(row => normalize(row.item_name) === key);
+                const unitPolicies = contexts.map(context => policyMap.get(JSON.stringify([context.unit, key])));
+                const limits = contexts.map((context, index) => {
+                    const annual = annualMap.get(JSON.stringify([key, context.year]));
+                    const unit = unitPolicies[index]?.yearly_entitlement;
+                    return mode === 'unit_wise' ? unit : mode === 'combined' ? `Annual: ${annual ?? 'N/A'} / Unit: ${unit ?? 'N/A'}` : annual;
+                });
+                return { item, max_supplied_pa: display(limits),
+                    deduction_rate: display(approved.length ? approved.map(row => Number(Number(row.rate).toFixed(2))) : unitPolicies.map(policy => policy?.item_cost)),
+                    actual_rate: actualMap.get(key) ?? 'N/A' };
+            });
+            return { items: itemsList, itemInfo, rows };
         },
 
         getMonthlyAnalytics(filters) {

@@ -53,7 +53,7 @@ function renderReviewStage1Rows(summaryList) {
         <td>${text(emp.current_unit)}</td>
         <td>${text(emp.payroll_month)}</td>
         <td>${text(emp.pending_item_count)}</td>
-        <td>₹${Number(emp.estimated_deduction || 0).toFixed(2)}</td>
+        <td>₹${Number(emp.estimated_deduction || 0).toFixed(2)}${emp.missing_rate_count ? ` <small class="text-amber">(${Number(emp.missing_rate_count)} missing/zero rates)</small>` : ""}</td>
       </tr>
     `;
   }).join("") || `<tr><td colspan="6" class="empty">No pending reviews.</td></tr>`;
@@ -750,8 +750,7 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
     reviewRows.forEach((row) => {
       const remaining = Math.max(0, Number(row.remaining_qty ?? row.excess_qty ?? 0));
       const status = remaining > 0 ? "Pending" : (Number(row.sum_hold || 0) > 0 ? "Held" : "Completed");
-      const rate = Number(row.live_rate !== undefined ? row.live_rate : (row.item_cost || 0));
-      const amount = Number(row.sum_deduct || 0) * rate;
+      const amount = Number(row.approved_amount || 0);
       if (counts[status] !== undefined) counts[status]++;
       if (amounts[status] !== undefined) amounts[status] += amount;
       grandTotal += amount;
@@ -776,8 +775,7 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
       const heldQty = rows.reduce((sum, row) => sum + Number(row.sum_hold || 0), 0);
       const remainingQty = rows.reduce((sum, row) => sum + Math.max(0, Number(row.remaining_qty ?? row.excess_qty ?? 0)), 0);
       const reviewAmount = rows.reduce((sum, row) => {
-        const rate = Number(row.live_rate !== undefined ? row.live_rate : (row.item_cost || 0));
-        return sum + (Number(row.sum_deduct || 0) * rate);
+        return sum + Number(row.approved_amount || 0);
       }, 0);
 
       return {
@@ -830,6 +828,7 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
           <div style="font-size: 13px; line-height: 1.8; flex-grow: 1;">
             <div><span style="color: var(--muted);">Employee:</span> <strong>${escapeHtml(row.authoritative_employee_name || row.employee_name)}</strong> <span style="color: var(--muted);">(${escapeHtml(row.employee_code)})</span>${row.authoritative_employee_name && row.employee_name && row.authoritative_employee_name !== row.employee_name ? ` <small class="muted">Recorded name: ${escapeHtml(row.employee_name)}</small>` : ''}</div>
             <div><span style="color: var(--muted);">Unit:</span> ${escapeHtml(row.units)}</div>
+            ${pendingReviewRows.some(review => !(Number(review.live_rate) > 0)) ? `<div class="text-amber">Missing or zero Deduction Rate. Set a positive rate in Rules &amp; Prices before deducting.</div>` : ""}
             <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 16px 0; padding: 16px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); background: #111821; border-radius: 6px;">
               <div style="text-align: center;"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Issued</small><strong style="font-size: 16px;">${Number(row.issued_qty || 0)}</strong></div>
               <div style="text-align: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line);"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Allowed</small><strong style="font-size: 16px;">${row.allowed_qty !== null ? Number(row.allowed_qty) : 'No Policy'}</strong></div>

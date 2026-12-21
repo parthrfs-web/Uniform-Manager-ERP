@@ -279,6 +279,7 @@ async function main() {
   protectedCase.db.upsertAnnualPolicy({ item_name: 'Jacket', financial_year: 2026, allowed_quantity: 0, status: 'Active' });
   const protectedInitial = writeWorkbook(protectedCase.dir, 'protected.xlsx', [['PROTECTED-1', 'Protected Person', 'Protected Father', 'Unit P', 'Store', '', '', 'May 2026', 2]]);
   importWorkbook(protectedInitial, protectedCase.db);
+  protectedCase.db.upsertPolicy({ unit: "Unit P", item_name: "Jacket", yearly_entitlement: 0, item_cost: 100 });
   const protectedReview = protectedCase.db.getReviewQueueStage2('PROTECTED-1').find((row) => row.child_items?.length);
   const protectedItem = protectedReview.child_items[0];
   protectedCase.db.updateReview({ id: protectedReview.id, approved_by: 'Reconciliation Test', reason: 'Preserve decision', quantity_decisions: { deduct: 2, waive: 0, hold: 0 } });

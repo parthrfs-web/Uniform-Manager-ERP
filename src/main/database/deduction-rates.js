@@ -1,5 +1,4 @@
-// Actual price is global per item. Zero is also used by legacy auto-created
-// price rows, so keep the existing fallback until zero/missing rates are specified.
+// Actual price is a separate inventory valuation, never a salary deduction rate.
 function actualRateSql(itemExpression) {
     return `(SELECT ap.actual_price FROM actual_item_prices ap
         WHERE lower(trim(ap.item_name)) = lower(trim(${itemExpression}))
@@ -15,9 +14,17 @@ function policyRateSql(unitExpression, itemExpression) {
 }
 
 function resolveDeductionRate(scalar, review, itemName = review?.item_name) {
-    const rate = scalar(`SELECT COALESCE(${actualRateSql('?')}, ${policyRateSql('?', '?')}, ?, 0)`,
-        [itemName || '', review?.unit || '', itemName || '', review?.item_cost ?? 0]);
-    return Number(rate);
+    const rate = scalar(`SELECT ${policyRateSql('?', '?')}`,
+        [review?.unit || '', itemName || '']);
+    return rate == null ? null : Number(rate);
+}
+
+function requireDeductionRate(scalar, review, itemName = review?.item_name) {
+    const rate = resolveDeductionRate(scalar, review, itemName);
+    if (!Number.isFinite(rate) || rate <= 0) {
+        throw new Error(`Set a positive Deduction Rate in Rules & Prices for ${itemName || 'this item'} / ${review?.unit || 'Unknown Unit'} before deducting. Use Waive for no charge.`);
+    }
+    return rate;
 }
 
 // A later approval in a partially completed review must not reprice units
@@ -26,11 +33,11 @@ function resolveDeductionRate(scalar, review, itemName = review?.item_name) {
 function amountForAdditionalDeduction(scalar, review, previousQuantity, finalQuantity) {
     const previousAmount = scalar(`SELECT (SELECT amount FROM salary_deductions
         WHERE review_id = ? AND COALESCE(is_active, 1) = 1 ORDER BY id DESC LIMIT 1)`, [review.id]);
-    const rate = resolveDeductionRate(scalar, review);
-    const amount = previousAmount == null
-        ? finalQuantity * rate
-        : Number(previousAmount) + Math.max(0, finalQuantity - previousQuantity) * rate;
+    const extra = previousAmount == null ? finalQuantity : Math.max(0, finalQuantity - previousQuantity);
+    if (!extra) return Number(previousAmount ?? 0);
+    const rate = requireDeductionRate(scalar, review);
+    const amount = Number(previousAmount ?? 0) + extra * rate;
     return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
-module.exports = { actualRateSql, policyRateSql, resolveDeductionRate, amountForAdditionalDeduction };
+module.exports = { actualRateSql, policyRateSql, resolveDeductionRate, requireDeductionRate, amountForAdditionalDeduction };
