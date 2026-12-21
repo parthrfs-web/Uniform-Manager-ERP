@@ -269,9 +269,26 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
         ORDER BY c.created_at DESC, c.id DESC
       `);
 
+      // Dashboard totals cover all records, not only the displayed matrix page.
+      const employees = all("SELECT * FROM employees ORDER BY updated_at DESC");
+      const distinct = (values) => new Set(values.map(value => String(value ?? '').trim().toUpperCase()).filter(Boolean)).size;
+      const dashboardCounts = {
+        excessEmployees: distinct(distributionRows.filter(row => row.total_excess > 0).map(row => row.employee_code)),
+        units: distinct([...employees.map(row => row.unit), ...issueRows.map(row => row.unit)]),
+      };
+      // A mixed allocation can belong to more than one decision category.
+      const dashboardReviewCaseCounts = all(`
+        SELECT
+          COUNT(CASE WHEN deducted_quantity > 0 THEN 1 END) AS deducted,
+          COUNT(CASE WHEN waived_quantity > 0 THEN 1 END) AS waived,
+          COUNT(CASE WHEN held_quantity > 0 THEN 1 END) AS held
+        FROM review_queue_items
+        WHERE COALESCE(is_active, 1) = 1
+      `)[0];
+
       return {
         dbPath,
-        employees: all("SELECT * FROM employees ORDER BY updated_at DESC"),
+        employees,
         employeeCodeAliases: all(`SELECT a.alias_code, e.employee_code, e.id AS employee_id
           FROM employee_code_aliases a JOIN employees e ON e.id = a.employee_id ORDER BY a.id`),
         policies,
@@ -327,6 +344,8 @@ reviewDecisionStats: all("SELECT status as decision, COUNT(*) as count, SUM(exce
           .map(([period, issued_quantity]) => ({ period, issued_quantity }))
           .sort((a, b) => a.period.localeCompare(b.period)),
         dashboardReviewQuantities,
+        dashboardCounts,
+        dashboardReviewCaseCounts,
         uniformIssues: issueRows.slice(0, distributionLimit),
         entitlementClassificationHistory: all(`
           SELECT h.*, ui.employee_code, ui.employee_name, ui.unit, ui.item_name, ui.quantity, ui.issue_month, ui.issue_year, ui.issue_period_label

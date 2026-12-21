@@ -752,9 +752,15 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
       const status = remaining > 0 ? "Pending" : (Number(row.sum_hold || 0) > 0 ? "Held" : "Completed");
       const amount = Number(row.approved_amount || 0);
       if (counts[status] !== undefined) counts[status]++;
-      if (amounts[status] !== undefined) amounts[status] += amount;
+      // Pending estimates are not approved recoveries. Preserve approved
+      // amounts separately even when a review is only partially resolved.
+      if (status !== "Pending" && amounts[status] !== undefined) amounts[status] += amount;
       grandTotal += amount;
     });
+
+    // Match the employee summary above, using remaining quantities and live
+    // unit-specific deduction rates from the authoritative pending query.
+    amounts.Pending = Number(emp.estimated_deduction || 0);
 
     const itemGroups = new Map();
     reviewRows.forEach((row) => {

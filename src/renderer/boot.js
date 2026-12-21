@@ -48,6 +48,9 @@ function setView(name) {
   if (subtitleEl) subtitleEl.textContent = views[name][1];
   
   // Sub-module specific re-renders when navigating
+  if (name === "dashboard" && typeof renderDashboard === "function") {
+    refreshDashboard();
+  }
   if (name === "deductions" && typeof state !== 'undefined' && typeof renderDeductions === "function") {
     renderDeductions();
   }
@@ -68,6 +71,29 @@ function setView(name) {
   }
   if (name === "analytics_detailed_report" && typeof window.loadDetailedDeductionReportOptions === "function") {
     window.loadDetailedDeductionReportOptions();
+  }
+}
+
+let dashboardRefreshSequence = 0;
+
+async function refreshDashboard() {
+  // Draw the state already returned by the most recent successful mutation.
+  renderDashboard();
+  if (!window.uniformManager?.getState) return;
+
+  // Also cover changes made outside the renderer, e.g. scheduled hold reopening.
+  const sequence = ++dashboardRefreshSequence;
+  const previousState = state;
+  try {
+    const freshState = await window.uniformManager.getState({ distributionLimit });
+    if (sequence !== dashboardRefreshSequence || document.querySelector(".view.active")?.id !== "dashboard") return;
+    // Do not overwrite a newer state returned by a concurrent operation.
+    if (state === previousState && freshState) state = freshState;
+    renderDashboard();
+  } catch (error) {
+    if (sequence === dashboardRefreshSequence && document.querySelector(".view.active")?.id === "dashboard") {
+      showImportError("Failed to refresh Dashboard: " + error.message);
+    }
   }
 }
 
@@ -362,7 +388,9 @@ function injectCorrectionUI() {
 // Attach listeners for dynamic views
 window.uniformManager?.onHeldQuantitiesReopened?.(({ reopenedQuantity } = {}) => {
   const activeView = document.querySelector(".view.active")?.id;
-  const refresh = activeView === "review"
+  const refresh = activeView === "dashboard"
+    ? refreshDashboard()
+    : activeView === "review"
     ? window.refreshReviewQueue?.()
     : activeView === "held_records"
       ? window.loadHeldRecordsPage?.()
