@@ -1,4 +1,5 @@
 const { getPayrollRecords } = require('./payroll-records');
+const { policyRateSql } = require('./deduction-rates');
 const getMissingAnnualPolicySuggestions = require('./missing-annual-policy-suggestions');
 const { getRecognizedAnnualItems, ensureAnnualPoliciesForRecognizedItems } = require('./annual-policy-sync');
 const { parseIssuePeriod } = require('../import/smart-importer');
@@ -194,10 +195,11 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           JOIN (SELECT review_id, MAX(id) AS id FROM salary_deductions WHERE COALESCE(is_active, 1) = 1 GROUP BY review_id) latest
             ON latest.id = d.id
         ), deducted_totals AS (
-          SELECT review_queue_id, SUM(deducted_quantity) AS quantity
+          SELECT id, review_queue_id,
+            SUM(deducted_quantity) OVER (PARTITION BY review_queue_id) AS quantity,
+            SUM(deducted_quantity) OVER (PARTITION BY review_queue_id ORDER BY id ROWS UNBOUNDED PRECEDING) AS cumulative_qty
           FROM review_queue_items
-          WHERE COALESCE(is_active, 1) = 1
-          GROUP BY review_queue_id
+          WHERE COALESCE(is_active, 1) = 1 AND deducted_quantity > 0
         ), allocation_rows AS (
           SELECT id, review_queue_id, employee_code, item_name, remarks, reviewed_at, is_corrected, is_active,
                  deducted_quantity AS quantity, 'Deduct' AS decision FROM review_queue_items WHERE deducted_quantity > 0 AND COALESCE(is_active, 1) = 1
@@ -218,8 +220,9 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           SUM(rqi.quantity) AS quantity,
           CASE WHEN rqi.decision = 'Deduct' THEN
             CASE WHEN MAX(sd.amount) IS NOT NULL AND MAX(dt.quantity) > 0
-              THEN SUM(rqi.quantity) * MAX(sd.amount) / MAX(dt.quantity)
-              ELSE SUM(rqi.quantity * COALESCE(up.item_cost, rq.item_cost, 0)) END
+              THEN ROUND(MAX(sd.amount) * MAX(dt.cumulative_qty) / MAX(dt.quantity), 2)
+                 - ROUND(MAX(sd.amount) * (MAX(dt.cumulative_qty) - SUM(rqi.quantity)) / MAX(dt.quantity), 2)
+              ELSE SUM(rqi.quantity * COALESCE(${policyRateSql("COALESCE(rq.unit, e.unit, '')", "rqi.item_name")}, rq.item_cost, 0)) END
             ELSE 0 END AS amount,
           MAX(rq.issue_month) AS issue_month,
           MAX(rq.issue_year) AS issue_year,
@@ -229,9 +232,8 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
         FROM allocation_rows rqi
         JOIN review_queue rq ON rq.id = rqi.review_queue_id
         LEFT JOIN employees e ON e.employee_code = rqi.employee_code
-        LEFT JOIN unit_policies up ON lower(up.unit) = lower(COALESCE(rq.unit, e.unit, '')) AND lower(up.item_name) = lower(rqi.item_name)
         LEFT JOIN active_deductions sd ON sd.review_id = rq.id
-        LEFT JOIN deducted_totals dt ON dt.review_queue_id = rq.id
+        LEFT JOIN deducted_totals dt ON dt.id = rqi.id
         WHERE rqi.decision IN ('Deduct', 'Waive', 'Hold') 
           AND COALESCE(rqi.is_active, 1) = 1
         GROUP BY rq.id, rqi.id, rqi.decision, rqi.item_name, rqi.employee_code
@@ -267,9 +269,26 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
         ORDER BY c.created_at DESC, c.id DESC
       `);
 
+      // Dashboard totals cover all records, not only the displayed matrix page.
+      const employees = all("SELECT * FROM employees ORDER BY updated_at DESC");
+      const distinct = (values) => new Set(values.map(value => String(value ?? '').trim().toUpperCase()).filter(Boolean)).size;
+      const dashboardCounts = {
+        excessEmployees: distinct(distributionRows.filter(row => row.total_excess > 0).map(row => row.employee_code)),
+        units: distinct([...employees.map(row => row.unit), ...issueRows.map(row => row.unit)]),
+      };
+      // A mixed allocation can belong to more than one decision category.
+      const dashboardReviewCaseCounts = all(`
+        SELECT
+          COUNT(CASE WHEN deducted_quantity > 0 THEN 1 END) AS deducted,
+          COUNT(CASE WHEN waived_quantity > 0 THEN 1 END) AS waived,
+          COUNT(CASE WHEN held_quantity > 0 THEN 1 END) AS held
+        FROM review_queue_items
+        WHERE COALESCE(is_active, 1) = 1
+      `)[0];
+
       return {
         dbPath,
-        employees: all("SELECT * FROM employees ORDER BY updated_at DESC"),
+        employees,
         employeeCodeAliases: all(`SELECT a.alias_code, e.employee_code, e.id AS employee_id
           FROM employee_code_aliases a JOIN employees e ON e.id = a.employee_id ORDER BY a.id`),
         policies,
@@ -325,6 +344,8 @@ reviewDecisionStats: all("SELECT status as decision, COUNT(*) as count, SUM(exce
           .map(([period, issued_quantity]) => ({ period, issued_quantity }))
           .sort((a, b) => a.period.localeCompare(b.period)),
         dashboardReviewQuantities,
+        dashboardCounts,
+        dashboardReviewCaseCounts,
         uniformIssues: issueRows.slice(0, distributionLimit),
         entitlementClassificationHistory: all(`
           SELECT h.*, ui.employee_code, ui.employee_name, ui.unit, ui.item_name, ui.quantity, ui.issue_month, ui.issue_year, ui.issue_period_label

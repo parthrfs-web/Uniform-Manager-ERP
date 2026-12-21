@@ -1,4 +1,4 @@
-function render() {
+function renderDashboard() {
   if (!state) return;
   document.getElementById("dbPath").textContent = state.dbPath || "Unknown";
 
@@ -9,28 +9,15 @@ function render() {
   // Aggregating Stats
   const employees = state.employees || [];
   const activeEmployees = employees.filter(e => e.status === 'Active').length;
-  const uniqueUnits = new Set(employees.map(e => String(e.unit || "").trim()).filter(Boolean)).size;
-
+  const uniqueUnits = state.dashboardCounts.units;
+  const excessEmployees = state.dashboardCounts.excessEmployees;
   const matrixRows = state.uniformIssueMatrix?.rows || [];
-  const excessEmployees = matrixRows.filter(r => r.total_excess > 0 || r.entitlement_status === 'Excess').length;
 
   const imports = state.imports || [];
   const todayImports = imports.filter(i => (i.imported_at || "").startsWith(todayStr)).length;
   const monthImports = imports.filter(i => (i.imported_at || "").startsWith(monthStr)).length;
-  
-  const getChildStat = (dec) => {
-     const stat = (state.childDecisionStats || []).find(s => s.decision === dec);
-     return stat ? stat.count : 0;
-  };
-  
-  const getReviewStat = (dec) => {
-     const stat = (state.reviewDecisionStats || []).find(s => s.decision === dec);
-     return stat ? stat.count : 0;
-  };
-  
-  const deductedCases = getReviewStat('Deducted');
-  const heldCount = getReviewStat('Held');
-  const waivedCount = getReviewStat('Waived');
+
+  const { deducted: deductedCases, held: heldCount, waived: waivedCount } = state.dashboardReviewCaseCounts;
 
   const recoveredTotal = (state.salaryDeductions || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
@@ -63,6 +50,11 @@ function render() {
   renderTopLists();
   renderDashboardAnalytics();
 
+}
+
+function render() {
+  if (!state) return;
+  renderDashboard();
   // Rendering Other Sub-modules
   renderEmployees();
   renderIssues();

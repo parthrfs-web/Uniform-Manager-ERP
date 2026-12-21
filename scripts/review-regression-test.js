@@ -278,7 +278,7 @@ async function main() {
 
   // A finalized zero-price amount remains historical until an explicit Correction Centre action.
   const priceDbDir = fs.mkdtempSync(path.join(os.tmpdir(), "uniform-correction-price-"));
-  const priceDb = await createDatabase(priceDbDir);
+  let priceDb = await createDatabase(priceDbDir);
   const priceWorkbookPath = path.join(priceDbDir, "price-correction.xlsx");
   const priceWorkbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(priceWorkbook, XLSX.utils.aoa_to_sheet([
@@ -288,7 +288,7 @@ async function main() {
   ]), "DISTRIBUTION");
   XLSX.writeFile(priceWorkbook, priceWorkbookPath);
   importWorkbook(priceWorkbookPath, priceDb);
-  priceDb.upsertPolicy({ unit: "PRICE-TEST", item_name: "Jacket", yearly_entitlement: 0, item_cost: 0 });
+  priceDb.upsertPolicy({ unit: "PRICE-TEST", item_name: "Jacket", yearly_entitlement: 0, item_cost: 1 });
   priceDb.upsertAnnualPolicy({ item_name: "Jacket", financial_year: 2025, allowed_quantity: 0 });
   priceDb.upsertAnnualPolicy({ item_name: "Jacket", financial_year: 2026, allowed_quantity: 0 });
   priceDb.recalculateReviews();
@@ -297,6 +297,15 @@ async function main() {
     if (!review) throw new Error(`Missing zero-price correction fixture ${code}.`);
     priceDb.updateReview({ id: review.id, status: "Completed", approved_by: "Regression Test", reason: "Initial zero-price review", quantity_decisions: code === "P001" ? { deduct: 1, waive: 1, hold: 0 } : { deduct: 1, waive: 0, hold: 0 } });
   }
+  // Simulate existing v1.2.0 zero-value approvals, since new zero-rate deductions are rejected.
+  const legacySQL = await initSqlJs();
+  const legacyZero = new legacySQL.Database(fs.readFileSync(priceDb.dbPath));
+  legacyZero.run("UPDATE salary_deductions SET amount = 0");
+  legacyZero.run("UPDATE review_queue SET item_cost = 0, estimated_amount = 0");
+  legacyZero.run("UPDATE unit_policies SET item_cost = 0 WHERE unit = 'PRICE-TEST'");
+  fs.writeFileSync(priceDb.dbPath, Buffer.from(legacyZero.export()));
+  legacyZero.close();
+  priceDb = await createDatabase(priceDbDir);
   let priceState = priceDb.getState();
   const correctedReview = priceState.reviews.find((row) => row.employee_code === "P001" && row.item_name === "Jacket");
   const unrelatedReview = priceState.reviews.find((row) => row.employee_code === "P002" && row.item_name === "Jacket");
