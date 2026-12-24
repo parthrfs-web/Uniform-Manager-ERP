@@ -1,0 +1,215 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const XLSX = require('xlsx');
+const { createDatabase } = require('../src/main/database/database');
+const { importWorkbook } = require('../src/main/import/smart-importer');
+
+async function main() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uniform-approval-feedback-'));
+    try {
+        const db = await createDatabase(dir);
+        const book = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+            ['Emp Code', 'Name', 'Father Name', 'Unit', 'Godown', 'Month', 'Shoes 530'],
+            ['TEST001', 'Synthetic Employee', 'Synthetic Parent', 'AMNS-PORT', 'Store', 'Apr 2026', 1],
+            ['TEST001', 'Synthetic Employee', 'Synthetic Parent', 'L&T', 'Store', 'Apr 2026', 1],
+            ['TEST002', 'Synthetic Other', 'Synthetic Parent', 'NO-RATE-A', 'Store', 'Apr 2026', 1],
+            ['TEST002', 'Synthetic Other', 'Synthetic Parent', 'NO-RATE-B', 'Store', 'Apr 2026', 1],
+            ['TEST003', 'Synthetic Split', 'Synthetic Parent', 'SPLIT', 'Store', 'Apr 2026', 3],
+            ['TEST004', 'Synthetic Refresh', 'Synthetic Parent', 'AMNS-PORT', 'Store', 'Apr 2026', 1],
+        ]), 'DISTRIBUTION');
+        const fixture = path.join(dir, 'fixture.xlsx');
+        XLSX.writeFile(book, fixture);
+        importWorkbook(fixture, db);
+        db.upsertAnnualPolicy({ item_name: 'Shoes 530', financial_year: 2026, allowed_quantity: 0 });
+        assert.equal(db.saveActualItemPrices([{ item_name: 'Shoes 530', actual_price: 530 }]).rejected, 0);
+        const setRate = (unit, item_cost) => db.upsertPolicy({ unit, item_name: 'Shoes 530', yearly_entitlement: 0, item_cost });
+        setRate('L&T', 0); // explicit zero; AMNS-PORT starts with no policy
+        db.recalculateReviews();
+
+        const nodes = new Map();
+        const node = id => {
+            if (!nodes.has(id)) {
+                const classes = new Set();
+                nodes.set(id, {
+                    id, textContent: '', innerHTML: '', value: /^group_(deduct|waive|hold)_/.test(id) ? '0' : '',
+                    style: {}, dataset: {}, hidden: true, disabled: false,
+                    addEventListener() {},
+                    classList: {
+                        contains: name => classes.has(name),
+                        add: name => classes.add(name),
+                        remove: name => classes.delete(name),
+                    },
+                });
+            }
+            return nodes.get(id);
+        };
+        const controls = ['indRevApprovedBy', 'indRevGeneralReason', 'indRevSaveBtn', 'testQuickButton', 'testCloseButton'].map(node);
+        let calls = 0;
+        let waitBeforeCommit;
+        let failRefresh = false;
+        const api = {
+            getReviewQueueStage1: async () => db.getReviewQueueStage1(),
+            getReviewQueueStage2: async code => db.getReviewQueueStage2(code),
+            getState: async () => {
+                if (failRefresh) throw new Error('Synthetic refresh failure');
+                return db.getState();
+            },
+            updateReview: async payload => {
+                calls++;
+                if (waitBeforeCommit) await waitBeforeCommit;
+                db.updateReview(payload);
+                return db.getState();
+            },
+        };
+        const ctx = vm.createContext({
+            window: { uniformManager: api, addEventListener() {} },
+            document: {
+                getElementById: node,
+                querySelectorAll: selector => selector.startsWith('#individualReviewModal') ? controls
+                    : selector.startsWith('#indRevTransactions') ? [node('testQuickButton'), node('indRevSaveBtn')] : [],
+                addEventListener() {},
+            },
+            showImportError: message => { throw new Error('Unexpected Dashboard navigation: ' + message); },
+            toast() {},
+        });
+        const run = source => vm.runInContext(source, ctx);
+        for (const file of ['renderer.js', 'shared/utils.js', 'reviews/reviewQueue.js']) {
+            run(fs.readFileSync(path.join(__dirname, '../src/renderer', file), 'utf8'));
+        }
+        run('let reviewNowTarget = null');
+        const open = async code => {
+            ctx.emp = db.getReviewQueueStage1().find(row => row.employee_code === code);
+            assert.ok(ctx.emp, code);
+            await run('loadReviewStage2(emp)');
+            const rows = db.getReviewQueueStage2(code).filter(row => row.remaining_qty > 0);
+            ctx.window.openItemReviewModal(...rows.map(row => row.id));
+            node('indRevApprovedBy').value = 'Test Admin';
+            node('indRevGeneralReason').value = 'Synthetic approval';
+            return rows;
+        };
+        const modalOpen = () => node('individualReviewModal').classList.contains('show');
+        const errorText = () => node('indRevError').textContent;
+        const approve = (row, action) => ctx.window.saveItemReviewDecision(row.id, action);
+        const pending = row => db.getReviewQueueStage2(row.employee_code).find(r => r.id === row.id).remaining_qty;
+        const recoveries = code => db.getState().livePayrollRecords.filter(r => r.employee_code === code && r.record_type === 'Deduct');
+
+        let rows = await open('TEST001');
+        let amns = rows.find(r => r.unit === 'AMNS-PORT');
+        let lt = rows.find(r => r.unit === 'L&T');
+        assert.match(node('indRevTransactions').innerHTML, /Deduction Rate not configured/);
+        assert.equal(node('indRevSaveBtn').style.display, 'none', 'grouped reviews must not show a no-op finalize button');
+        assert.match(node('indRevSaveMsg').textContent, /saves immediately/);
+        await approve(amns, 'Deduct');
+        assert.equal(calls, 0, 'known missing rate must not submit');
+        assert.equal(node('indRevError').hidden, false);
+        assert.match(errorText(), /AMNS-PORT/);
+        assert.ok(modalOpen());
+        await approve(lt, 'Deduct');
+        assert.match(errorText(), /L&T/);
+        assert.equal(pending(amns), 1);
+        assert.equal(pending(lt), 1);
+        assert.equal(recoveries('TEST001').length, 0);
+
+        // Same scenario as the client: positive rate configured for one unit,
+        // then a stale UI rate rejected by the real backend. Error is visible.
+        setRate('AMNS-PORT', 300);
+        setRate('L&T', 300);
+        rows = await open('TEST001');
+        amns = rows.find(r => r.unit === 'AMNS-PORT');
+        lt = rows.find(r => r.unit === 'L&T');
+        assert.match(node('indRevTransactions').innerHTML, /₹300\.00/);
+        setRate('AMNS-PORT', 0);
+        await approve(amns, 'Deduct');
+        assert.equal(calls, 1);
+        assert.match(errorText(), /positive Deduction Rate.*AMNS-PORT/);
+        assert.ok(modalOpen());
+        assert.equal(node('testQuickButton').disabled, false);
+        assert.equal(pending(amns), 1);
+
+        setRate('AMNS-PORT', 300);
+        rows = await open('TEST001');
+        amns = rows.find(r => r.unit === 'AMNS-PORT');
+        lt = rows.find(r => r.unit === 'L&T');
+        assert.equal(node('indRevError').hidden, true);
+        node('indRevApprovedBy').value = '';
+        await approve(amns, 'Deduct');
+        assert.match(errorText(), /approval name and general reason/);
+        assert.equal(calls, 1);
+        node('indRevApprovedBy').value = 'Test Admin';
+
+        let release;
+        waitBeforeCommit = new Promise(resolve => { release = resolve; });
+        const saving = approve(amns, 'Deduct');
+        assert.equal(node('testQuickButton').disabled, true);
+        await approve(amns, 'Deduct');
+        await approve(lt, 'Deduct');
+        ctx.window.closeIndividualReviewModal();
+        assert.ok(modalOpen());
+        assert.equal(calls, 2, 'only one IPC call may be in flight');
+        release();
+        await saving;
+        waitBeforeCommit = null;
+        assert.equal(pending(amns), 0);
+        assert.equal(pending(lt), 1);
+        assert.equal(node('indRevGeneralReason').value, 'Synthetic approval');
+        await approve(lt, 'Deduct');
+        assert.match(node('indRevCalculatedTotals').innerHTML, /processed/);
+        assert.equal(recoveries('TEST001').length, 2);
+        assert.equal(recoveries('TEST001').reduce((sum, row) => sum + row.amount, 0), 600);
+        assert.equal(node('indRevError').hidden, true);
+
+        rows = await open('TEST002');
+        await approve(rows[0], 'Waive');
+        await approve(rows[1], 'Hold');
+        const decisions = db.getReviewQueueStage2('TEST002');
+        assert.equal(decisions.reduce((sum, row) => sum + row.sum_waive, 0), 1);
+        assert.equal(decisions.reduce((sum, row) => sum + row.sum_hold, 0), 1);
+        assert.equal(recoveries('TEST002').length, 0);
+
+        const [split] = await open('TEST003');
+        node('group_deduct_' + split.id).value = '1';
+        node('group_waive_' + split.id).value = '1';
+        node('group_hold_' + split.id).value = '1';
+        ctx.window.updateGroupedReviewSummary();
+        assert.equal(node('group_save_' + split.id).disabled, true);
+        assert.match(node('indRevCalculatedTotals').innerHTML, /Rate required/);
+        await approve(split, null);
+        assert.match(errorText(), /positive Deduction Rate/);
+        assert.equal(pending(split), 3);
+        setRate('SPLIT', 300);
+        const [readySplit] = await open('TEST003');
+        node('group_deduct_' + readySplit.id).value = '1';
+        node('group_waive_' + readySplit.id).value = '1';
+        node('group_hold_' + readySplit.id).value = '1';
+        ctx.window.updateGroupedReviewSummary();
+        assert.equal(node('group_save_' + readySplit.id).disabled, false);
+        await approve(readySplit, null);
+        assert.equal(recoveries('TEST003')[0].amount, 300);
+
+        const [refresh] = await open('TEST004');
+        failRefresh = true;
+        await approve(refresh, 'Deduct');
+        assert.ok(modalOpen());
+        assert.match(errorText(), /Decision saved, but the review could not refresh/);
+        const previousCalls = calls;
+        await approve(refresh, 'Deduct');
+        assert.equal(calls, previousCalls, 'post-save refresh failure must not permit retry');
+        assert.equal(recoveries('TEST004')[0].amount, 300);
+        assert.equal(node('testCloseButton').disabled, false);
+        failRefresh = false;
+        ctx.window.closeIndividualReviewModal();
+        assert.equal(modalOpen(), false);
+        // Closing starts an async summary refresh.
+        await new Promise(resolve => setImmediate(resolve));
+
+        console.log('PASS: missing/zero rates, backend error feedback, modal state, exact recovery, serialized clicks, waiver/hold, split, post-save refresh failure.');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

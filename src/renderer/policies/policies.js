@@ -1063,7 +1063,7 @@ function initManagementToolsUI() {
                                   </select>
                               </label>
                               <label style="display: grid; gap: 6px; color: var(--muted); font-weight: 600;">
-                                  New Price
+                                  New Deduction Rate
                                   <input type="number" id="bulkUpdatePrice" min="0" step="0.01" />
                               </label>
                               <label style="display: grid; gap: 6px; color: var(--muted); font-weight: 600;">
@@ -1075,7 +1075,7 @@ function initManagementToolsUI() {
                           <div style="display: flex; gap: 16px; align-items: center; padding: 12px; background: #111821; border-radius: 6px; border: 1px solid var(--line);">
                               <strong style="color: var(--muted);">Update Options:</strong>
                               <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--ink);">
-                                  <input type="checkbox" id="chkUpdatePrice" value="1" /> Update Price
+                                  <input type="checkbox" id="chkUpdatePrice" value="1" /> Update Deduction Rate
                               </label>
                               <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--ink);">
                                   <input type="checkbox" id="chkUpdateQty" value="1" /> Update Allowed Quantity
@@ -1201,12 +1201,12 @@ function initManagementToolsUI() {
     document.getElementById("bulkConfirmItem").textContent = item;
     
     let updatesTxt = [];
-    if (updatePrice) updatesTxt.push(`Price -> ₹${priceStr}`);
+    if (updatePrice) updatesTxt.push(`Deduction Rate -> ₹${priceStr}`);
     if (updateQty) updatesTxt.push(`Allowed Qty -> ${qtyStr}`);
     document.getElementById("bulkConfirmUpdates").textContent = updatesTxt.join(" | ");
     
     document.getElementById("bulkConfirmUnits").textContent = window.ManagementToolsContext.selectedUnits.size;
-    document.getElementById("bulkConfirmMessage").textContent = `This operation will update the selected item's configured values in ${window.ManagementToolsContext.selectedUnits.size} Unit Policies. Other items and policy rules will remain unchanged.`;
+    document.getElementById("bulkConfirmMessage").textContent = `This operation updates existing policies for the selected item across ${window.ManagementToolsContext.selectedUnits.size} selected units. Missing policies are skipped; add them individually in Unit-wise Entitlement Configuration. Actual Item Prices and unselected settings remain unchanged.`;
 
     document.getElementById("bulkUpdateConfirmModal").classList.add("show");
   });
@@ -1251,7 +1251,7 @@ function initManagementToolsUI() {
         ? `Review Queue recalculated successfully (${result.generated} new pending review group(s)).`
         : "No review-affecting policy rows changed; recalculation was not needed.";
       
-      const skippedHtml = result.skippedDetails.map(d => `<div style="margin-bottom: 4px;"><strong>${escapeHtml(d.unit)}</strong>: ${escapeHtml(d.reason)}</div>`).join('') || `<div>None</div>`;
+      const skippedHtml = result.skippedDetails.map(d => `<div style="margin-bottom: 4px;"><strong>${escapeHtml(d.unit)}</strong>: ${escapeHtml(d.reason)}${d.reason === "Item not configured in policy." ? " Add this item and unit in Unit-wise Entitlement Configuration, with the intended allowed quantity and Deduction Rate." : ""}</div>`).join('') || `<div>None</div>`;
       document.getElementById("bulkResultSkippedList").innerHTML = skippedHtml;
 
       document.getElementById("bulkUpdateResultModal").classList.add("show");
