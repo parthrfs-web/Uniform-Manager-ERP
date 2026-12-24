@@ -73,7 +73,59 @@ function reviewDistributionPeriod(record) {
     return [monthName, year || ''].filter(Boolean).join(' ') || 'Period not recorded';
 }
 
+// Review decisions are saved per card. Keep failure feedback in this modal,
+// not on the Dashboard behind it, and serialize requests for the session.
+let reviewDecisionSaving = false;
+let reviewSessionNeedsRefresh = false;
+
+function showReviewDecisionError(message = '') {
+    const alert = document.getElementById("indRevError");
+    alert.textContent = message;
+    alert.hidden = !message;
+}
+
+function reviewDeductionRate(review) {
+    const rate = Number(review.live_rate);
+    return Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+function missingReviewRateMessage(review) {
+    return `Set a positive Deduction Rate in Rules & Prices → Unit-wise Entitlement Configuration for ${review.item_name || 'this item'} / ${review.unit || 'Unknown Unit'} before deducting.`;
+}
+
+function beginReviewSave() {
+    reviewDecisionSaving = true;
+    showReviewDecisionError();
+    document.getElementById("indRevSaveMsg").textContent = "Saving decision…";
+    const controls = Array.from(document.querySelectorAll("#individualReviewModal button, #individualReviewModal input"));
+    const previous = controls.map(control => [control, control.disabled]);
+    controls.forEach(control => { control.disabled = true; });
+    return () => {
+        reviewDecisionSaving = false;
+        previous.forEach(([control, disabled]) => { control.disabled = disabled; });
+        if (reviewSessionNeedsRefresh) {
+            // Leave the close controls available, but prevent stale decisions.
+            document.querySelectorAll("#indRevTransactions button, #indRevTransactions input, #indRevSaveBtn").forEach(control => { control.disabled = true; });
+        }
+    };
+}
+
+function reportReviewSaveError(error, saved) {
+    // A refresh can fail after the decision was committed. Do not offer a
+    // second submission against stale review rows in that case.
+    if (saved) {
+        reviewSessionNeedsRefresh = true;
+        showReviewDecisionError(`Decision saved, but the review could not refresh. Close and reopen Pending Approvals before making another decision. ${error.message || ''}`);
+        document.getElementById("indRevSaveMsg").textContent = "Refresh required.";
+    } else {
+        showReviewDecisionError(error.message || "Review decision failed. Check the register before retrying.");
+        document.getElementById("indRevSaveMsg").textContent = "Decision could not be confirmed.";
+    }
+}
+
 window.openIndividualReviewModal = function(reviewId) {
+    reviewSessionNeedsRefresh = false;
+    showReviewDecisionError();
     const review = (currentStage2Items || []).find(r => String(r.id) === String(reviewId));
     if (!review) return;
 
@@ -214,14 +266,14 @@ window.updateIndividualReviewSummary = function(reviewId) {
         if (action === 'Hold') { holdQty += Number(child.quantity); decidedCount++; }
     });
     
-    const rate = Number(review.live_rate !== undefined ? review.live_rate : (review.item_cost || 0));
-    const amount = deductQty * rate;
+    const rate = reviewDeductionRate(review);
+    const amount = rate === null && deductQty > 0 ? 'Rate required' : `₹${(deductQty * (rate ?? 0)).toFixed(2)}`;
 
     document.getElementById("indRevCalculatedTotals").innerHTML = `
         <div><span style="color: var(--muted); margin-right: 8px;">Total Deduct Qty:</span> <strong style="font-size: 16px;" id="indRevSumDeduct" class="text-red">${deductQty}</strong></div>
         <div><span style="color: var(--muted); margin-right: 8px;">Total Waive Qty:</span> <strong style="font-size: 16px;" id="indRevSumWaive" class="text-green">${waiveQty}</strong></div>
         <div><span style="color: var(--muted); margin-right: 8px;">Total Hold Qty:</span> <strong style="font-size: 16px;" id="indRevSumHold" class="text-blue">${holdQty}</strong></div>
-        <div><span style="color: var(--muted); margin-right: 8px;">Total Recovery Amount:</span> <strong style="font-size: 16px;" id="indRevSumAmount" class="text-red">₹${amount.toFixed(2)}</strong></div>
+        <div><span style="color: var(--muted); margin-right: 8px;">Total Recovery Amount:</span> <strong style="font-size: 16px;" id="indRevSumAmount" class="text-red">${amount}</strong></div>
     `;
     
     const saveBtn = document.getElementById("indRevSaveBtn");
@@ -238,6 +290,9 @@ window.updateIndividualReviewSummary = function(reviewId) {
 };
 
 window.closeIndividualReviewModal = function() {
+    if (reviewDecisionSaving) return;
+    reviewSessionNeedsRefresh = false;
+    showReviewDecisionError();
     const wasOpen = document.getElementById("individualReviewModal").classList.contains("show");
     pendingReviewDecision = null;
     reviewNowTarget = null;
@@ -277,6 +332,8 @@ window.openItemReviewModal = function(...reviewIds) {
     }
     if (!reviews.length) return;
 
+    reviewSessionNeedsRefresh = false;
+    showReviewDecisionError();
     pendingReviewDecision = { reviews, reviewIds: requestedIds, target: target || null };
     const firstReview = reviews[0];
     const historyItems = [...new Map(reviews.flatMap((review) => review.history_items || []).map((hist) => [String(hist.id), hist])).values()];
@@ -358,6 +415,12 @@ window.openItemReviewModal = function(...reviewIds) {
             </div>`;
         }).join('');
 
+        const deductionRate = reviewDeductionRate(review);
+        const deductionPreview = deductionRate === null ? '' : ` · Deduct all: ₹${(remainingQty * deductionRate).toFixed(2)}`;
+        const rateDetails = deductionRate === null
+            ? `<div class="review-rate-warning" role="status"><strong>Deduction Rate not configured</strong><div>${escapeHtml(missingReviewRateMessage(review))}</div></div>`
+            : `<div class="review-rate-details">Deduction Rate: <strong>₹${deductionRate.toFixed(2)}</strong> per item${deductionPreview}</div>`;
+
         const quickActions = remainingQty === 1
             ? `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct</button>
                <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Waive')">Waive</button>
@@ -386,6 +449,7 @@ window.openItemReviewModal = function(...reviewIds) {
                         <span>Previously held: <strong class="text-blue">${previouslyHeld}</strong></span>
                         <span>Remaining undecided: <strong id="group_remaining_${review.id}" class="text-amber">${remainingQty}</strong></span>
                     </div>
+                    ${remainingQty > 0 ? rateDetails : ''}
                     ${remainingQty > 0 ? `<div id="group_quick_${review.id}" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">${quickActions}</div>` : '<div style="color:var(--muted); margin-bottom:14px;">All excess quantity has been processed.</div>'}
                     <div id="group_split_${review.id}" style="display:none;">
                     <div style="display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)); gap: 12px; margin-bottom: 14px;">
@@ -411,7 +475,6 @@ window.openItemReviewModal = function(...reviewIds) {
     document.getElementById("indRevApprovedBy").disabled = false;
     document.getElementById("indRevSaveBtn").style.display = 'none';
     document.getElementById("indRevSaveMsg").textContent = "";
-    document.getElementById("indRevSaveBtn").style.display = 'inline-block';
     window.updateGroupedReviewSummary();
     document.getElementById("individualReviewModal").classList.add("show");
 };
@@ -422,6 +485,7 @@ window.updateGroupedReviewSummary = function() {
     let waiveQty = 0;
     let holdQty = 0;
     let recoveryAmount = 0;
+    let missingSelectedRate = false;
 
     reviews.forEach((review) => {
         const values = ['deduct', 'waive', 'hold'].map((kind) => document.getElementById(`group_${kind}_${review.id}`)?.value ?? '0');
@@ -429,16 +493,18 @@ window.updateGroupedReviewSummary = function() {
         const selected = quantities.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
         const remaining = Math.max(0, Number(review.remaining_qty ?? review.excess_qty));
         const validWhole = quantities.every((value) => Number.isInteger(value) && value >= 0);
-        const valid = validWhole && selected === remaining && remaining > 0;
+        const missingRate = quantities[0] > 0 && reviewDeductionRate(review) === null;
+        const valid = validWhole && selected === remaining && remaining > 0 && !missingRate;
         const validation = document.getElementById(`group_validation_${review.id}`);
         const saveButton = document.getElementById(`group_save_${review.id}`);
-        if (validation) validation.textContent = remaining === 0 ? 'Completed: all excess quantity has been processed.' : (!validWhole ? 'Enter non-negative whole numbers only.' : (selected > remaining ? `Selected total exceeds the ${remaining} remaining units.` : (selected < remaining ? `${remaining - selected} excess quantity remains undecided.` : 'Ready to save.')));
+        if (validation) validation.textContent = remaining === 0 ? 'Completed: all excess quantity has been processed.' : (!validWhole ? 'Enter non-negative whole numbers only.' : (selected > remaining ? `Selected total exceeds the ${remaining} remaining units.` : (selected < remaining ? `${remaining - selected} excess quantity remains undecided.` : (missingRate ? 'Set a positive Deduction Rate to save a deduction.' : 'Ready to save.'))));
         if (saveButton) saveButton.disabled = !valid;
         if (validWhole) {
             deductQty += quantities[0];
             waiveQty += quantities[1];
             holdQty += quantities[2];
-            recoveryAmount += quantities[0] * Number(review.live_rate !== undefined ? review.live_rate : (review.item_cost || 0));
+            if (missingRate) missingSelectedRate = true;
+            else recoveryAmount += quantities[0] * (reviewDeductionRate(review) ?? 0);
         }
         const remainingLabel = document.getElementById(`group_remaining_${review.id}`);
         if (remainingLabel && validWhole) {
@@ -447,8 +513,8 @@ window.updateGroupedReviewSummary = function() {
         }
     });
 
-    document.getElementById("indRevCalculatedTotals").innerHTML = `<div><span style="color: var(--muted); margin-right: 8px;">Total Deduct Qty:</span> <strong class="text-red">${deductQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Waive Qty:</span> <strong class="text-green">${waiveQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Hold Qty:</span> <strong class="text-blue">${holdQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Recovery Amount:</span> <strong class="text-red">₹${recoveryAmount.toFixed(2)}</strong></div>`;
-    if (reviews.length) document.getElementById("indRevSaveMsg").textContent = "Each card must allocate its full remaining undecided quantity before saving.";
+    document.getElementById("indRevCalculatedTotals").innerHTML = `<div><span style="color: var(--muted); margin-right: 8px;">Total Deduct Qty:</span> <strong class="text-red">${deductQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Waive Qty:</span> <strong class="text-green">${waiveQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Hold Qty:</span> <strong class="text-blue">${holdQty}</strong></div><div><span style="color: var(--muted); margin-right: 8px;">Total Recovery Amount:</span> <strong class="text-red">${missingSelectedRate ? 'Rate required' : `₹${recoveryAmount.toFixed(2)}`}</strong></div>`;
+    if (reviews.length) document.getElementById("indRevSaveMsg").textContent = "Use Deduct, Waive, Hold or Save Split Decision on each card. Each action saves immediately.";
 };
 
 function renderReviewSession() {
@@ -487,11 +553,19 @@ window.toggleReviewSplit = function(reviewId, show) {
 };
 
 window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
-    if (!desktopApi || !pendingReviewDecision?.reviews) return;
+    if (reviewDecisionSaving || reviewSessionNeedsRefresh) return;
+    if (!desktopApi || !pendingReviewDecision?.reviews) {
+        showReviewDecisionError("Review session unavailable. Close and reopen Pending Approvals.");
+        return;
+    }
     const review = pendingReviewDecision.reviews.find((row) => String(row.id) === String(reviewId));
-    if (!review) return;
+    if (!review) {
+        showReviewDecisionError("Review no longer available. Close and reopen Pending Approvals.");
+        return;
+    }
+    showReviewDecisionError();
     if (document.getElementById("indRevApprovedBy").value.trim() === '' || document.getElementById("indRevGeneralReason").value.trim() === '') {
-        document.getElementById("indRevSaveMsg").textContent = 'Enter the approval name and general reason before saving.';
+        showReviewDecisionError('Enter the approval name and general reason before saving.');
         return;
     }
 
@@ -499,7 +573,10 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
     const quantities = { deduct: 0, waive: 0, hold: 0 };
     if (quickDecision) {
         const key = String(quickDecision).toLowerCase();
-        if (!['deduct', 'waive', 'hold'].includes(key) || remainingQty < 1) return;
+        if (!['deduct', 'waive', 'hold'].includes(key) || remainingQty < 1) {
+            showReviewDecisionError("No remaining quantity for this decision. Refresh the review.");
+            return;
+        }
         quantities[key] = remainingQty;
     } else {
         quantities.deduct = document.getElementById(`group_deduct_${review.id}`)?.value;
@@ -510,11 +587,18 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
     const total = nums.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0);
     const remaining = Number(review.remaining_qty ?? review.excess_qty);
     if (nums.some((value) => !Number.isInteger(value) || value < 0) || total !== remaining) {
-        const msg = document.getElementById(`group_save_msg_${review.id}`);
-        if (msg) msg.textContent = total > remaining ? 'Selected quantity exceeds the remaining excess.' : `${Math.max(0, remaining - total)} quantity remains undecided.`;
+        showReviewDecisionError(nums.some(value => !Number.isInteger(value) || value < 0)
+            ? 'Enter non-negative whole quantities only.'
+            : total > remaining ? 'Selected quantity exceeds the remaining excess.' : `${Math.max(0, remaining - total)} quantity remains undecided.`);
+        return;
+    }
+    if (Number(quantities.deduct) > 0 && reviewDeductionRate(review) === null) {
+        showReviewDecisionError(missingReviewRateMessage(review));
         return;
     }
 
+    const finish = beginReviewSave();
+    let saved = false;
     try {
         const target = pendingReviewDecision.target;
         const payload = {
@@ -530,10 +614,11 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
             payload.quantity_decisions = Object.fromEntries(Object.entries(quantities).map(([kind, value]) => [kind, Number(value)]));
         }
         await window.uniformManager.updateReview(payload);
+        saved = true;
         state = await window.uniformManager.getState({ distributionLimit });
         if (typeof renderDeductions === "function") renderDeductions();
         const sessionIds = pendingReviewDecision.reviewIds || pendingReviewDecision.reviews.map((row) => String(row.id));
-        await loadReviewStage2(currentEmpData, { preserveModal: true });
+        await loadReviewStage2(currentEmpData, { preserveModal: true, throwOnError: true });
         if (target) {
             reviewNowTarget = { ...target, completed: true };
             pendingReviewDecision = { reviews: [], reviewIds: sessionIds, target: reviewNowTarget };
@@ -545,10 +630,13 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
         } else {
             pendingReviewDecision = { reviews: [], reviewIds: sessionIds };
             renderReviewSession();
+            document.getElementById("indRevGeneralReason").value = payload.reason;
         }
         toast("Review decision saved.");
     } catch (error) {
-        showImportError(error.message || "Review decision failed.");
+        reportReviewSaveError(error, saved);
+    } finally {
+        finish();
     }
 };
 
@@ -657,9 +745,12 @@ document.getElementById('manageHoldForm')?.addEventListener('submit', async (eve
 
 document.getElementById("individualReviewForm")?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!desktopApi || !pendingReviewDecision) return;
+    if (reviewDecisionSaving || reviewSessionNeedsRefresh || !desktopApi || !pendingReviewDecision) return;
 
     if (Array.isArray(pendingReviewDecision.reviews)) {
+        // Grouped cards save immediately; Enter in a field must not submit a
+        // separate (nonexistent) finalize operation.
+        document.getElementById("indRevSaveMsg").textContent = "Save decisions using the buttons on each card.";
         return;
     }
 
@@ -688,12 +779,18 @@ document.getElementById("individualReviewForm")?.addEventListener("submit", asyn
         if (action === 'Pending') hasPending = true;
     });
     
+    if (decisions.some(decision => decision.decision === 'Deduct') && reviewDeductionRate(review) === null) {
+        showReviewDecisionError(missingReviewRateMessage(review));
+        return;
+    }
     if (hasPending) {
         if (!confirm("Some issue transactions are still marked as 'Pending'. Are you sure you want to save?")) {
             return;
         }
     }
     
+    const finish = beginReviewSave();
+    let saved = false;
     try {
         const payload = {
             id: review.id,
@@ -704,18 +801,21 @@ document.getElementById("individualReviewForm")?.addEventListener("submit", asyn
         };
         
         await window.uniformManager.updateReview(payload);
+        saved = true;
         state = await window.uniformManager.getState({ distributionLimit });
         const sessionIds = pendingReviewDecision.reviewIds || [String(review.id)];
-        await loadReviewStage2(currentEmpData, { preserveModal: true });
+        await loadReviewStage2(currentEmpData, { preserveModal: true, throwOnError: true });
         pendingReviewDecision = { reviews: [], reviewIds: sessionIds };
         renderReviewSession();
         toast(`Decisions explicitly saved for Review #${review.id}.`);
     } catch (error) {
-        showImportError(error.message || "Review decision failed.");
+        reportReviewSaveError(error, saved);
+    } finally {
+        finish();
     }
 });
 
-async function loadReviewStage2(emp, { preserveModal = false } = {}) {
+async function loadReviewStage2(emp, { preserveModal = false, throwOnError = false } = {}) {
   const reviewModal = document.getElementById("individualReviewModal");
   const modalWasOpen = reviewModal?.classList.contains("show");
   selectedReviewEmployee = emp.employee_code;
@@ -874,6 +974,7 @@ async function loadReviewStage2(emp, { preserveModal = false } = {}) {
     document.getElementById("sumAmtTotal").textContent = `₹${grandTotal.toFixed(2)}`;
 
   } catch (error) {
+    if (throwOnError) throw error;
     showImportError(error.message || "Failed to load items.");
   } finally {
     document.getElementById("reviewStage2Loading").style.display = "none";

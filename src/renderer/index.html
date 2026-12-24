@@ -524,13 +524,13 @@
           </div>
         </div>
         <div class="panel unit-policy-editor entitlement-section">
-          <div class="panel-heading"><div><h3>Unit-wise Entitlement Configuration</h3><p>Configure allowed quantities and item pricing for each unit or client.</p></div></div>
+          <div class="panel-heading"><div><h3>Unit-wise Entitlement Configuration</h3><p>Configure allowed quantities and salary deduction rates for each unit or client. Actual Item Prices do not determine salary deductions.</p></div></div>
           <form id="policyForm" class="policy-form">
             <input name="id" type="hidden" />
             <input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required />
             <input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required />
             <input name="yearly_entitlement" type="number" min="0" step="1" placeholder="Allowed qty" required />
-            <input name="item_cost" type="number" min="0" step="0.01" placeholder="Cost" required />
+            <input name="item_cost" type="number" min="0" step="0.01" placeholder="Deduction Rate" aria-label="Deduction Rate" required />
             <button id="savePolicyBtn" class="primary" type="submit">Save Policy</button>
             <button id="cancelPolicyEditBtn" class="secondary" type="button">Clear</button>
           </form>
@@ -557,7 +557,7 @@
             </div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Cost</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Deduction Rate</th><th>Actions</th></tr></thead>
                 <tbody id="policyRows"></tbody>
               </table>
             </div>
@@ -1164,7 +1164,8 @@
             </div>
             
             <div class="modal-footer review-modal-footer" style="padding: 16px 20px; background: var(--panel);">
-                <div style="flex: 1; color: var(--muted); font-weight: 600; font-size: 13px;" id="indRevSaveMsg"></div>
+                <div id="indRevError" class="review-decision-error" role="alert" hidden></div>
+                <div style="flex: 1; color: var(--muted); font-weight: 600; font-size: 13px;" id="indRevSaveMsg" role="status"></div>
                 <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Cancel</button>
                 <button type="submit" class="primary" id="indRevSaveBtn">Save Decisions & Finalize</button>
             </div>
