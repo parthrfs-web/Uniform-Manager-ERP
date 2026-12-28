@@ -1,6 +1,6 @@
 {
   "name": "uniform-manager",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Simple offline Windows desktop demo for uniform distribution and salary deduction review.",
   "main": "src/main/main.js",
   "scripts": {
