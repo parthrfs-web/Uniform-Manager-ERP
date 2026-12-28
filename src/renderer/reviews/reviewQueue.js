@@ -418,7 +418,14 @@ window.openItemReviewModal = function(...reviewIds) {
         const deductionRate = reviewDeductionRate(review);
         const deductionPreview = deductionRate === null ? '' : ` · Deduct all: ₹${(remainingQty * deductionRate).toFixed(2)}`;
         const rateDetails = deductionRate === null
-            ? `<div class="review-rate-warning" role="status"><strong>Deduction Rate not configured</strong><div>${escapeHtml(missingReviewRateMessage(review))}</div></div>`
+            ? `<div class="review-rate-warning"><strong>Deduction Rate not configured</strong><div>${escapeHtml(missingReviewRateMessage(review))}</div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:10px;">
+                    <label>Deduction Rate (₹)<input id="group_rate_${review.id}" type="number" min="0.01" step="0.01" style="display:block; width:140px;" placeholder="Enter rate"></label>
+                    ${review.live_rate == null ? `<label>New unit allowed quantity<input id="group_policy_qty_${review.id}" type="number" min="0" step="1" style="display:block; width:140px;" placeholder="Enter qty"></label>` : ''}
+                    <button type="button" class="primary" onclick="configureReviewRate(${review.id})">Save Deduction Rate</button>
+                </div>
+                <small>Applies to this item and unit for all employees. Annual limits and Actual Price are unchanged. Saving refreshes the review and clears unsaved allocations; it does not deduct anything.</small>
+            </div>`
             : `<div class="review-rate-details">Deduction Rate: <strong>₹${deductionRate.toFixed(2)}</strong> per item${deductionPreview}</div>`;
 
         const quickActions = remainingQty === 1
@@ -549,6 +556,65 @@ window.toggleReviewSplit = function(reviewId, show) {
         const msg = document.getElementById(`group_save_msg_${reviewId}`);
         if (msg) msg.textContent = '';
         window.updateGroupedReviewSummary();
+    }
+};
+
+window.configureReviewRate = async function(reviewId) {
+    if (reviewDecisionSaving || reviewSessionNeedsRefresh || !desktopApi) return;
+    const review = pendingReviewDecision?.reviews?.find(row => String(row.id) === String(reviewId));
+    if (!review || reviewDeductionRate(review) !== null) return;
+    const rate = document.getElementById(`group_rate_${review.id}`)?.value ?? '';
+    const createMissing = review.live_rate == null;
+    const qty = document.getElementById(`group_policy_qty_${review.id}`)?.value ?? '';
+    if (!rate.trim() || !Number.isFinite(Number(rate)) || Number(rate) <= 0) {
+        showReviewDecisionError('Enter a positive deduction rate.');
+        return;
+    }
+    if (createMissing && (!qty.trim() || !Number.isSafeInteger(Number(qty)) || Number(qty) < 0)) {
+        showReviewDecisionError('Enter the intended whole unit allowed quantity. Zero is allowed.');
+        return;
+    }
+    const ids = pendingReviewDecision.reviewIds || pendingReviewDecision.reviews.map(row => String(row.id));
+    const target = pendingReviewDecision.target;
+    const reason = document.getElementById("indRevGeneralReason").value;
+    const approver = document.getElementById("indRevApprovedBy").value;
+    const finish = beginReviewSave();
+    document.getElementById("indRevSaveMsg").textContent = "Saving deduction rate…";
+    try {
+        const result = await window.uniformManager.bulkUpdatePolicy({
+            item_name: review.item_name, units: [review.unit],
+            update_price: true, new_price: rate, update_qty: false,
+            create_missing: createMissing, new_qty: createMissing ? qty : undefined,
+        });
+        if (result.failed || result.skipped) throw new Error('Rate could not be saved for this unit. Check Rules & Prices.');
+        state = result.state;
+        if (typeof renderPolicies === 'function') renderPolicies();
+        await loadReviewStage2(currentEmpData, { preserveModal: true, throwOnError: true });
+        if (target) {
+            // A policy change can reclassify a targeted held quantity. Require a fresh
+            // selection rather than reusing the old target or changing held decisions.
+            reviewSessionNeedsRefresh = true;
+            showReviewDecisionError('Rate saved. Close and reopen the held quantity before deciding it.');
+            document.getElementById("indRevSaveMsg").textContent = 'Rate saved; reopen this review.';
+        } else {
+            // Rebuild the session from currently pending rows for the same item.
+            // Creating a policy may change the review IDs / excess in unit-based modes.
+            const key = value => String(value || '').trim().toLowerCase();
+            const refreshed = currentStage2Items.filter(row => key(row.item_name) === key(review.item_name) && Number(row.remaining_qty ?? row.excess_qty) > 0);
+            pendingReviewDecision = { reviews: [], reviewIds: refreshed.length ? refreshed.map(row => String(row.id)) : ids };
+            renderReviewSession();
+            document.getElementById("indRevGeneralReason").value = reason;
+            document.getElementById("indRevApprovedBy").value = approver;
+            toast('Deduction rate saved. Review the refreshed quantities before approving.');
+        }
+    } catch (error) {
+        // The policy may have been committed before a recalculation or refresh error.
+        // Do not permit stale payroll decisions or claim that the policy was not saved.
+        reviewSessionNeedsRefresh = true;
+        showReviewDecisionError(`Rate save or refresh could not be confirmed. Close and reopen this review before retrying. ${error.message || ''}`);
+        document.getElementById("indRevSaveMsg").textContent = "Refresh required.";
+    } finally {
+        finish();
     }
 };
 

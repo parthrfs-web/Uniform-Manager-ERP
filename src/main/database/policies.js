@@ -441,71 +441,75 @@ module.exports = ({ db, scalar, all, save, audit, now, normalizeLabel, isIgnored
       return mode;
     },
     bulkUpdatePolicy(payload) {
-      const { item_name, update_price, new_price, update_qty, new_qty, units } = payload;
-      
-      if (!item_name || !units || !Array.isArray(units)) {
-        throw new Error("Invalid bulk update parameters.");
+      const { update_price, new_price, update_qty, new_qty, units, create_missing } = payload || {};
+      const item_name = String(payload?.item_name || '').trim();
+      const createMissing = create_missing === true;
+      if (!item_name || !Array.isArray(units) || !units.length) {
+        throw new Error("Select an item and at least one unit.");
       }
-      if (!update_price && !update_qty) {
-        throw new Error("No update options selected.");
+      if (!update_price && !update_qty) throw new Error("No update options selected.");
+      const parseValue = (value, label, whole = false) => {
+        if (value == null || (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') throw new Error(`Enter ${label}.`);
+        const num = Number(value);
+        if (!Number.isFinite(num) || num < 0 || (whole && !Number.isSafeInteger(num))) throw new Error(`Enter a valid non-negative ${label}.`);
+        return num;
+      };
+      const price = update_price ? parseValue(new_price, 'deduction rate') : null;
+      const qty = update_qty || createMissing ? parseValue(new_qty, 'whole allowed quantity', true) : null;
+      if (createMissing && (!update_price || price <= 0)) throw new Error('Creating missing policies requires a positive deduction rate.');
+      // Match the same unit/item identity and newest row as the deduction resolver.
+      // Do not silently merge legacy duplicate rows or alter unrelated policies.
+      const selected = new Map();
+      for (const rawUnit of units) {
+        const unit = String(rawUnit || '').trim();
+        if (!unit) throw new Error('Select valid unit names.');
+        if (!selected.has(unit.toLowerCase())) selected.set(unit.toLowerCase(), unit);
       }
-
-      let updated = 0;
-      let skipped = 0;
-      let failed = 0;
-      const skippedDetails = [];
-
-      for (const unit of units) {
+      const result = { created: 0, updated: 0, unchanged: 0, skipped: 0, failed: 0, skippedDetails: [] };
+      for (const unit of selected.values()) {
         try {
           const existing = all(
-            "SELECT id, item_cost, yearly_entitlement FROM unit_policies WHERE lower(unit) = lower(?) AND lower(item_name) = lower(?)",
+            "SELECT id, item_cost, yearly_entitlement FROM unit_policies WHERE lower(trim(unit)) = lower(trim(?)) AND lower(trim(item_name)) = lower(trim(?)) ORDER BY id DESC LIMIT 1",
             [unit, item_name]
           )[0];
-
-          if (existing) {
-            let updates = [];
-            let params = [];
-            
-            if (update_price) {
-              updates.push("item_cost = ?");
-              params.push(Number(new_price || 0));
-            }
-            if (update_qty) {
-              updates.push("yearly_entitlement = ?");
-              params.push(Number(new_qty || 0));
-            }
-            
-            const priceChanged = update_price && Number(existing.item_cost) !== Number(new_price || 0);
-            const quantityChanged = update_qty && Number(existing.yearly_entitlement) !== Number(new_qty || 0);
-            if ((priceChanged || quantityChanged) && updates.length > 0) {
-              params.push(existing.id);
-              db.run(`UPDATE unit_policies SET ${updates.join(", ")} WHERE id = ?`, params);
-              updated++;
+          if (!existing) {
+            if (createMissing) {
+              db.run('INSERT INTO unit_policies (unit, item_name, yearly_entitlement, item_cost) VALUES (?, ?, ?, ?)', [unit, item_name, qty, price]);
+              result.created++;
             } else {
-              skipped++;
-              skippedDetails.push({ unit, reason: "Configured values already match." });
+              result.skipped++;
+              result.skippedDetails.push({ unit, reason: "Item not configured in policy." });
             }
+            continue;
+          }
+          const updates = [];
+          const params = [];
+          if (update_price && Number(existing.item_cost) !== price) {
+            updates.push('item_cost = ?');
+            params.push(price);
+          }
+          if (update_qty && Number(existing.yearly_entitlement) !== qty) {
+            updates.push('yearly_entitlement = ?');
+            params.push(qty);
+          }
+          if (updates.length) {
+            db.run(`UPDATE unit_policies SET ${updates.join(", ")} WHERE id = ?`, [...params, existing.id]);
+            result.updated++;
           } else {
-            skipped++;
-            skippedDetails.push({ unit, reason: "Item not configured in policy." });
+            result.unchanged++;
           }
         } catch (error) {
-          failed++;
+          result.failed++;
+          result.skippedDetails.push({ unit, reason: 'Policy change failed.' });
         }
       }
-
-      if (updated > 0) {
-        const changes = [];
-        if (update_price) changes.push(`Price -> ₹${new_price}`);
-        if (update_qty) changes.push(`Qty -> ${new_qty}`);
-        
-        audit("Bulk Item Update", `Updated ${changes.join(" and ")} for ${item_name} across ${updated} units.`, {
-            entityType: "Policy",
-            remarks: `Skipped: ${skipped}, Failed: ${failed}`
+      if (result.created || result.updated) {
+        audit("Bulk Item Update", `${item_name}: created ${result.created}, updated ${result.updated} unit policies.`, {
+          entityType: "Policy",
+          remarks: `Rate: ${update_price ? price : 'unchanged'}; unit allowed quantity: ${update_qty ? qty : 'unchanged'}; new policy quantity: ${createMissing ? qty : 'not creating'}; unchanged: ${result.unchanged}; skipped: ${result.skipped}; failed: ${result.failed}`
         });
         save();
       }
-
-      return { updated, skipped, failed, skippedDetails };
+      return result;
     }
 });

@@ -348,6 +348,12 @@ function renderPolicies() {
   `, "No annual item policies configured.", 5);
   renderAnnualBulkEditor();
 
+  renderTableRows("missingDeductionRateRows", state.missingDeductionRates || [], (row) => `
+    <tr><td>${text(row.item_name)}</td><td>${text(row.unit)}</td><td>${Number(row.pending_qty)}</td><td>
+      <button type="button" data-configure-rate-unit="${escapeHtml(row.unit)}" data-configure-rate-item="${escapeHtml(row.item_name)}">Configure Rate</button>
+    </td></tr>
+  `, "No missing deduction rates in pending reviews.", 4);
+
   const suggestions = state.missingPolicySuggestions || [];
   renderTableRows("missingPolicyRows", suggestions, (row) => `
     <tr>
@@ -980,6 +986,26 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  const configureRate = event.target.closest("[data-configure-rate-unit]");
+  if (configureRate) {
+    const unit = configureRate.dataset.configureRateUnit;
+    const item = configureRate.dataset.configureRateItem;
+    const key = value => String(value || '').trim().toLowerCase();
+    const existing = (state.policies || []).filter(row => key(row.unit) === key(unit) && key(row.item_name) === key(item)).sort((a, b) => Number(b.id) - Number(a.id))[0];
+    const form = document.getElementById("policyForm");
+    form.reset();
+    setPolicyEditMode(existing?.id || null);
+    form.elements.id.value = existing?.id || '';
+    form.elements.unit.value = existing?.unit || unit;
+    form.elements.item_name.value = existing?.item_name || item;
+    form.elements.yearly_entitlement.value = existing ? existing.yearly_entitlement : '';
+    form.elements.item_cost.value = '';
+    selectedPolicyUnit = unit;
+    form.scrollIntoView({ block: 'center' });
+    (existing ? form.elements.item_cost : form.elements.yearly_entitlement).focus();
+    return;
+  }
+
   const missingPolicyButton = event.target.closest("[data-use-missing-policy]");
   if (missingPolicyButton) {
     const form = document.getElementById("policyForm");
@@ -1082,6 +1108,10 @@ function initManagementToolsUI() {
                               </label>
                           </div>
 
+                          <label style="display: flex; align-items: center; gap: 8px;">
+                              <input type="checkbox" id="bulkCreateMissing" /> Create missing unit-item policies
+                          </label>
+                          <p class="muted" style="margin: 0;">For missing policies, enter a positive deduction rate and an explicit unit allowed quantity. Tick Update Allowed Quantity only to change existing unit quantities. Annual entitlements and Actual Prices are not changed.</p>
                           <div style="border: 1px solid var(--line); border-radius: 6px; padding: 12px; background: #111821;">
                               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                                   <strong style="color: var(--muted);">Unit Selection</strong>
@@ -1126,15 +1156,17 @@ function initManagementToolsUI() {
       <div class="modal-backdrop" id="bulkUpdateResultModal">
           <div class="modal" style="width: 500px; margin: auto;">
               <div class="modal-header">
-                  <h3>Bulk Update Completed</h3>
+                  <h3>Bulk Policy Results</h3>
               </div>
               <div class="modal-body" style="padding: 18px; line-height: 1.6;">
-                  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px;">
+                  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px;">
+                      <div><span style="color: var(--muted); display: block;">Created</span><strong class="text-green" id="bulkResultCreated" style="font-size: 20px;"></strong></div>
+                      <div><span style="color: var(--muted); display: block;">Unchanged</span><strong id="bulkResultUnchanged" style="font-size: 20px;"></strong></div>
                       <div><span style="color: var(--muted); display: block;">Updated</span><strong class="text-green" id="bulkResultUpdated" style="font-size: 20px;"></strong></div>
                       <div><span style="color: var(--muted); display: block;">Skipped</span><strong class="text-amber" id="bulkResultSkipped" style="font-size: 20px;"></strong></div>
                       <div><span style="color: var(--muted); display: block;">Failed</span><strong class="text-red" id="bulkResultFailed" style="font-size: 20px;"></strong></div>
                   </div>
-                  <strong style="color: var(--muted); display: block; margin-bottom: 8px;">Skipped Units Detail:</strong>
+                  <strong style="color: var(--muted); display: block; margin-bottom: 8px;">Skipped / Failed Units:</strong>
                   <div id="bulkResultSkippedList" style="max-height: 160px; overflow-y: auto; font-size: 13px; color: var(--muted); background: #111821; padding: 10px; border-radius: 6px; border: 1px solid var(--line);"></div>
                   <p id="bulkResultReviewStatus" style="margin: 12px 0 0; color: var(--muted);"></p>
               </div>
@@ -1146,14 +1178,16 @@ function initManagementToolsUI() {
   `;
   policiesView.insertAdjacentHTML('beforeend', toolsHtml);
 
-  document.getElementById("chkUpdatePrice")?.addEventListener("change", (e) => {
-    const input = document.getElementById("bulkUpdatePrice");
-    if (input) input.required = e.target.checked;
-  });
-
-  document.getElementById("chkUpdateQty")?.addEventListener("change", (e) => {
-    const input = document.getElementById("bulkUpdateQty");
-    if (input) input.required = e.target.checked;
+  function syncBulkRequirements() {
+    const create = document.getElementById("bulkCreateMissing").checked;
+    document.getElementById("bulkUpdatePrice").required = create || document.getElementById("chkUpdatePrice").checked;
+    document.getElementById("bulkUpdateQty").required = create || document.getElementById("chkUpdateQty").checked;
+  }
+  document.getElementById("chkUpdatePrice")?.addEventListener("change", syncBulkRequirements);
+  document.getElementById("chkUpdateQty")?.addEventListener("change", syncBulkRequirements);
+  document.getElementById("bulkCreateMissing")?.addEventListener("change", (event) => {
+    if (event.target.checked) document.getElementById("chkUpdatePrice").checked = true;
+    syncBulkRequirements();
   });
 
   document.getElementById("bulkUpdateUnitSearch")?.addEventListener("input", renderBulkUpdateUnits);
@@ -1185,8 +1219,11 @@ function initManagementToolsUI() {
     });
   });
 
+  let confirmedBulkPayload = null;
+  let bulkPolicySaving = false;
   document.getElementById("bulkUpdateForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (bulkPolicySaving) return;
     const item = document.getElementById("bulkUpdateItemSelect").value;
     const priceStr = document.getElementById("bulkUpdatePrice").value;
     const qtyStr = document.getElementById("bulkUpdateQty").value;
@@ -1194,10 +1231,18 @@ function initManagementToolsUI() {
     const updatePrice = document.getElementById("chkUpdatePrice").checked;
     const updateQty = document.getElementById("chkUpdateQty").checked;
 
+    const createMissing = document.getElementById("bulkCreateMissing").checked;
     if (!item) return toast("Select an item.");
+    if (createMissing && (!updatePrice || !(Number(priceStr) > 0) || qtyStr.trim() === '' || !Number.isSafeInteger(Number(qtyStr)) || Number(qtyStr) < 0)) return toast("To create missing policies, select Update Deduction Rate, enter a positive rate and a whole allowed quantity.");
     if (!updatePrice && !updateQty) return toast("Select at least one update option.");
     if (window.ManagementToolsContext.selectedUnits.size === 0) return toast("Select at least one unit.");
 
+    confirmedBulkPayload = {
+      item_name: item, update_price: updatePrice, new_price: updatePrice ? priceStr : undefined,
+      update_qty: updateQty, create_missing: createMissing,
+      new_qty: updateQty || createMissing ? qtyStr : undefined,
+      units: Array.from(window.ManagementToolsContext.selectedUnits),
+    };
     document.getElementById("bulkConfirmItem").textContent = item;
     
     let updatesTxt = [];
@@ -1206,44 +1251,33 @@ function initManagementToolsUI() {
     document.getElementById("bulkConfirmUpdates").textContent = updatesTxt.join(" | ");
     
     document.getElementById("bulkConfirmUnits").textContent = window.ManagementToolsContext.selectedUnits.size;
-    document.getElementById("bulkConfirmMessage").textContent = `This operation updates existing policies for the selected item across ${window.ManagementToolsContext.selectedUnits.size} selected units. Missing policies are skipped; add them individually in Unit-wise Entitlement Configuration. Actual Item Prices and unselected settings remain unchanged.`;
+    document.getElementById("bulkConfirmMessage").textContent = createMissing
+      ? `Missing policies will be created for the selected units with rate ₹${priceStr} and unit allowed quantity ${qtyStr}. Existing policies will only change the checked fields. Annual limits, Actual Prices and approved payroll are not changed.`
+      : "Only existing policies will be updated. Missing policies will be skipped. To create them, cancel and tick Create missing unit-item policies. Annual limits, Actual Prices and unselected settings remain unchanged.";
 
     document.getElementById("bulkUpdateConfirmModal").classList.add("show");
   });
 
   document.getElementById("bulkConfirmCancelBtn")?.addEventListener("click", () => {
+    confirmedBulkPayload = null;
     document.getElementById("bulkUpdateConfirmModal").classList.remove("show");
   });
 
   document.getElementById("bulkConfirmUpdateBtn")?.addEventListener("click", async () => {
-    const item = document.getElementById("bulkUpdateItemSelect").value;
-    
-    const updatePrice = document.getElementById("chkUpdatePrice").checked;
-    const updateQty = document.getElementById("chkUpdateQty").checked;
-    
-    const priceStr = document.getElementById("bulkUpdatePrice").value;
-    const qtyStr = document.getElementById("bulkUpdateQty").value;
-    
-    const units = Array.from(window.ManagementToolsContext.selectedUnits);
-
+    if (bulkPolicySaving || !confirmedBulkPayload) return;
+    const payload = confirmedBulkPayload;
+    confirmedBulkPayload = null;
+    bulkPolicySaving = true;
     document.getElementById("bulkUpdateConfirmModal").classList.remove("show");
-
     try {
       startProgress();
-      const payload = {
-          item_name: item,
-          update_price: updatePrice,
-          new_price: updatePrice ? Number(priceStr) : undefined,
-          update_qty: updateQty,
-          new_qty: updateQty ? Number(qtyStr) : undefined,
-          units
-      };
-
       const result = await window.uniformManager.bulkUpdatePolicy(payload);
       state = result.state;
       if (result.recalculated) await refreshReviewQueueAfterPolicyChange();
       stopProgress();
 
+      document.getElementById("bulkResultCreated").textContent = result.created || 0;
+      document.getElementById("bulkResultUnchanged").textContent = result.unchanged || 0;
       document.getElementById("bulkResultUpdated").textContent = result.updated;
       document.getElementById("bulkResultSkipped").textContent = result.skipped;
       document.getElementById("bulkResultFailed").textContent = result.failed;
@@ -1251,12 +1285,13 @@ function initManagementToolsUI() {
         ? `Review Queue recalculated successfully (${result.generated} new pending review group(s)).`
         : "No review-affecting policy rows changed; recalculation was not needed.";
       
-      const skippedHtml = result.skippedDetails.map(d => `<div style="margin-bottom: 4px;"><strong>${escapeHtml(d.unit)}</strong>: ${escapeHtml(d.reason)}${d.reason === "Item not configured in policy." ? " Add this item and unit in Unit-wise Entitlement Configuration, with the intended allowed quantity and Deduction Rate." : ""}</div>`).join('') || `<div>None</div>`;
+      const skippedHtml = result.skippedDetails.map(d => `<div style="margin-bottom: 4px;"><strong>${escapeHtml(d.unit)}</strong>: ${escapeHtml(d.reason)}${d.reason === "Item not configured in policy." ? " Select Create missing unit-item policies in Bulk Item Update, or configure this unit individually." : ""}</div>`).join('') || `<div>None</div>`;
       document.getElementById("bulkResultSkippedList").innerHTML = skippedHtml;
 
       document.getElementById("bulkUpdateResultModal").classList.add("show");
 
       document.getElementById("bulkUpdateForm").reset();
+      syncBulkRequirements();
       window.ManagementToolsContext.selectedUnits.clear();
       renderManagementToolsSection();
       renderPolicies();
@@ -1264,7 +1299,9 @@ function initManagementToolsUI() {
     } catch (error) {
       stopProgress();
       await refreshEntitlementsStateAfterFailure();
-      showImportError(error.message || "Bulk update failed.");
+      showImportError(`Bulk policy save or refresh could not be confirmed. Check saved policies before retrying. ${error.message || ''}`);
+    } finally {
+      bulkPolicySaving = false;
     }
   });
 
