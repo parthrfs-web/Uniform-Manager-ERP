@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const XLSX = require('xlsx');
 const { createDatabase } = require('../src/main/database/database');
 const { importWorkbook } = require('../src/main/import/smart-importer');
+const { applyBulkPolicyChange } = require('../src/main/services/review-queue-updates');
 
 async function main() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uniform-approval-feedback-'));
@@ -49,6 +50,7 @@ async function main() {
         };
         const controls = ['indRevApprovedBy', 'indRevGeneralReason', 'indRevSaveBtn', 'testQuickButton', 'testCloseButton'].map(node);
         let calls = 0;
+        let rateCalls = 0;
         let waitBeforeCommit;
         let failRefresh = false;
         const api = {
@@ -57,6 +59,10 @@ async function main() {
             getState: async () => {
                 if (failRefresh) throw new Error('Synthetic refresh failure');
                 return db.getState();
+            },
+            bulkUpdatePolicy: async payload => {
+                rateCalls++;
+                return applyBulkPolicyChange(db, payload, null);
             },
             updateReview: async payload => {
                 calls++;
@@ -116,8 +122,26 @@ async function main() {
 
         // Same scenario as the client: positive rate configured for one unit,
         // then a stale UI rate rejected by the real backend. Error is visible.
-        setRate('AMNS-PORT', 300);
-        setRate('L&T', 300);
+        assert.match(node('indRevTransactions').innerHTML, /Save Deduction Rate/);
+        assert.match(node('indRevTransactions').innerHTML, /New unit allowed quantity/);
+        node('group_rate_' + amns.id).value = '300';
+        await ctx.window.configureReviewRate(amns.id);
+        assert.equal(rateCalls, 0, 'missing policy needs explicit allowed quantity');
+        assert.match(errorText(), /whole unit allowed quantity/);
+        node('group_policy_qty_' + amns.id).value = '1';
+        await ctx.window.configureReviewRate(amns.id);
+        assert.equal(rateCalls, 1);
+        assert.match(node('indRevTransactions').innerHTML, /₹300\.00/);
+        assert.equal(pending(amns), 1, 'configuration is not an approval');
+        assert.equal(node('indRevGeneralReason').value, 'Synthetic approval');
+        assert.equal(node('indRevApprovedBy').value, 'Test Admin');
+        assert.equal(recoveries('TEST001').length, 0);
+        node('group_rate_' + lt.id).value = '300';
+        await ctx.window.configureReviewRate(lt.id);
+        assert.equal(rateCalls, 2);
+        assert.equal(db.getState().policies.find(row => row.unit === 'L&T').yearly_entitlement, 0);
+        assert.equal(db.getState().policies.find(row => row.unit === 'AMNS-PORT').yearly_entitlement, 1);
+        assert.equal(recoveries('TEST001').length, 0);
         rows = await open('TEST001');
         amns = rows.find(r => r.unit === 'AMNS-PORT');
         lt = rows.find(r => r.unit === 'L&T');
@@ -206,7 +230,7 @@ async function main() {
         // Closing starts an async summary refresh.
         await new Promise(resolve => setImmediate(resolve));
 
-        console.log('PASS: missing/zero rates, backend error feedback, modal state, exact recovery, serialized clicks, waiver/hold, split, post-save refresh failure.');
+        console.log('PASS: inline rate creation/update, missing/zero rates, backend error feedback, modal state, exact recovery, serialized clicks, waiver/hold, split, post-save refresh failure.');
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

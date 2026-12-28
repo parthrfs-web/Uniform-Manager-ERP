@@ -1,6 +1,6 @@
 async function applyBulkPolicyChange(db, payload, onProgress) {
   const result = db.bulkUpdatePolicy(payload);
-  const affectsReviewCalculations = Number(result.updated || 0) > 0
+  const affectsReviewCalculations = (Number(result.updated || 0) + Number(result.created || 0)) > 0
     && Boolean(payload.update_price || payload.update_qty);
   const generated = affectsReviewCalculations
     ? await db.recalculateReviews(onProgress)

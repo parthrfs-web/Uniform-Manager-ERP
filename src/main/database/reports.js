@@ -139,6 +139,20 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
           ORDER BY CASE WHEN r.status = 'Pending' THEN 0 ELSE 1 END, r.created_at ASC, r.id ASC LIMIT 500
       `).map((row) => ({ ...row, category: classifyReviewReason(row.reason) }));
         
+      // All pending groups, not just the capped review list returned for the dashboard.
+      const missingDeductionRates = all(`
+        WITH pending AS (
+          SELECT rq.id, rq.unit, rq.item_name, ${policyRateSql('rq.unit', 'rq.item_name')} AS rate,
+            SUM(MAX(0, rqi.quantity - rqi.deducted_quantity - rqi.waived_quantity - rqi.held_quantity)) AS pending_qty
+          FROM review_queue rq JOIN review_queue_items rqi ON rqi.review_queue_id = rq.id
+          WHERE COALESCE(rqi.is_active, 1) = 1
+          GROUP BY rq.id HAVING pending_qty > 0
+        )
+        SELECT MIN(trim(unit)) AS unit, MIN(trim(item_name)) AS item_name, COUNT(*) AS case_count, SUM(pending_qty) AS pending_qty
+        FROM pending WHERE rate IS NULL OR rate <= 0
+        GROUP BY lower(trim(unit)), lower(trim(item_name))
+        ORDER BY item_name COLLATE NOCASE, unit COLLATE NOCASE
+      `);
       const missingPolicySuggestions = getMissingAnnualPolicySuggestions({ all, scalar, normalizeLabel, isIgnoredIssueItemName });
       
       const reviewPendingCount = scalar("SELECT COUNT(*) FROM review_queue_items WHERE MAX(0, quantity - deducted_quantity - waived_quantity - held_quantity) > 0 AND COALESCE(is_active, 1) = 1");
@@ -358,6 +372,7 @@ reviewDecisionStats: all("SELECT status as decision, COUNT(*) as count, SUM(exce
         reviewPendingCount,
         reviewTotalCount,
         missingPolicySuggestions,
+        missingDeductionRates,
         audit: all("SELECT * FROM audit_log ORDER BY created_at DESC LIMIT 50"),
       };
     },

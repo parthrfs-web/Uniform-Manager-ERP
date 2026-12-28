@@ -523,8 +523,15 @@
             </table>
           </div>
         </div>
+        <div class="panel entitlement-section">
+          <div class="panel-heading"><div><h3>Missing Deduction Rates</h3><p>Pending quantities with no positive salary deduction rate. Configure each unit and item, or use Bulk Item Update for units with the same rate.</p></div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Item</th><th>Unit</th><th>Pending Quantity</th><th>Action</th></tr></thead>
+            <tbody id="missingDeductionRateRows"></tbody>
+          </table></div>
+        </div>
         <div class="panel unit-policy-editor entitlement-section">
-          <div class="panel-heading"><div><h3>Unit-wise Entitlement Configuration</h3><p>Configure allowed quantities and salary deduction rates for each unit or client. Actual Item Prices do not determine salary deductions.</p></div></div>
+          <div class="panel-heading"><div><h3>Unit-wise Entitlement Configuration</h3><p>Unit allowed quantity applies in Unit-wise or Combined calculation mode. Annual Item Entitlements determine the limit in Item-wise Annual mode. Deduction Rate controls salary recovery; Actual Item Price controls issue value.</p></div></div>
           <form id="policyForm" class="policy-form">
             <input name="id" type="hidden" />
             <input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required />
