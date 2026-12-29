@@ -37,8 +37,12 @@ async function main() {
                 const classes = new Set();
                 nodes.set(id, {
                     id, textContent: '', innerHTML: '', value: /^group_(deduct|waive|hold)_/.test(id) ? '0' : '',
-                    style: {}, dataset: {}, hidden: true, disabled: false,
+                    style: {}, dataset: {}, hidden: true, disabled: false, open: false, attributes: {},
                     addEventListener() {},
+                    setAttribute(name, value) { this.attributes[name] = value; },
+                    focus() { this.focused = true; },
+                    showModal() { this.open = true; },
+                    close() { this.open = false; },
                     classList: {
                         contains: name => classes.has(name),
                         add: name => classes.add(name),
@@ -127,7 +131,12 @@ async function main() {
         let lt = rows.find(r => r.unit === 'L&T');
         const reviewMarkup = () => node('indRevTransactions').innerHTML;
         const quickButton = (row, action) => reviewMarkup().match(new RegExp('<button[^>]*onclick="saveItemReviewDecision\\(' + row.id + ", '" + action + "'\\)" + '"[^>]*>'))?.[0];
-        assert.match(reviewMarkup(), /review-notice--error[^>]*>.*Deduction Rate not configured/);
+        assert.match(reviewMarkup(), /review-notice--error[^>]*>.*Rate missing/);
+        assert.match(reviewMarkup(), /class="review-rate-setup" hidden/);
+        assert.match(reviewMarkup(), /aria-expanded="false" aria-controls="group_rate_setup_/);
+        assert.equal(node('indRevPendingCount').textContent, '2 items pending');
+        assert.equal(node('indRevPreviewStrip').hidden, true);
+        assert.doesNotMatch(reviewMarkup(), /<div><strong>(?:AMNS-PORT|L&amp;T) — Shoes 530/);
         assert.equal((reviewMarkup().match(/class="panel flush review-unit-card"/g) || []).length, 2);
         for (const row of rows) {
             assert.match(quickButton(row, 'Deduct'), / disabled /);
@@ -146,7 +155,16 @@ async function main() {
         assert.match(auditMarkup(), /<th>Deducted<\/th><th>Waived<\/th><th>Held<\/th><th>Still to Decide/);
         assert.match(auditMarkup(), /Apr 2026 · AMNS-PORT/);
         assert.match(reviewMarkup(), /Applies to this item and unit for all employees/);
-        assert.equal(node('indRevHistoryDetails').open, false);
+        assert.equal(node('reviewHistoryDialog').open, false);
+        ctx.window.openReviewHistory();
+        assert.equal(node('reviewHistoryDialog').open, true);
+        assert.equal(node('indRevHistorySubtitle').textContent, node('indRevSubtitle').textContent);
+        ctx.window.closeReviewHistory();
+        assert.equal(node('reviewHistoryDialog').open, false);
+        assert.ok(modalOpen(), 'returning from history must preserve the approval session');
+        assert.equal(node('indRevApprovedBy').value, 'Test Admin');
+        assert.equal(calls, 0);
+        assert.equal(rateCalls, 0);
         assert.equal(node('indRevPreviewTitle').textContent, 'Unsaved split preview');
         assert.equal(node('indRevSaveBtn').style.display, 'none', 'grouped reviews must not show a no-op finalize button');
         assert.match(node('indRevSaveMsg').textContent, /saves immediately/);
@@ -165,6 +183,19 @@ async function main() {
         // then a stale UI rate rejected by the real backend. Error is visible.
         assert.match(node('indRevTransactions').innerHTML, /Save Deduction Rate/);
         assert.match(node('indRevTransactions').innerHTML, /New unit allowed quantity/);
+        ctx.window.toggleReviewRateSetup(amns.id, true);
+        assert.equal(node('group_rate_setup_' + amns.id).hidden, false);
+        assert.equal(node('group_rate_toggle_' + amns.id).attributes['aria-expanded'], 'true');
+        assert.equal(node('group_rate_setup_' + lt.id).hidden, true);
+        node('group_rate_' + amns.id).value = '100';
+        node('group_policy_qty_' + amns.id).value = '2';
+        ctx.window.toggleReviewRateSetup(amns.id, false);
+        assert.equal(node('group_rate_setup_' + amns.id).hidden, true);
+        assert.equal(node('group_rate_toggle_' + amns.id).hidden, false);
+        assert.equal(node('group_rate_' + amns.id).value, '');
+        assert.equal(node('group_policy_qty_' + amns.id).value, '');
+        assert.equal(rateCalls, 0);
+        ctx.window.toggleReviewRateSetup(amns.id, true);
         node('group_rate_' + amns.id).value = '300';
         await ctx.window.configureReviewRate(amns.id);
         assert.equal(rateCalls, 0, 'missing policy needs explicit allowed quantity');
@@ -183,6 +214,8 @@ async function main() {
         assert.equal(node('indRevGeneralReason').value, 'Synthetic approval');
         assert.equal(node('indRevApprovedBy').value, 'Test Admin');
         assert.equal(recoveries('TEST001').length, 0);
+        assert.doesNotMatch(reviewMarkup(), new RegExp('id="group_rate_setup_' + amns.id + '"'));
+        ctx.window.toggleReviewRateSetup(lt.id, true);
         node('group_rate_' + lt.id).value = '300';
         await ctx.window.configureReviewRate(lt.id);
         assert.equal(rateCalls, 2);
@@ -241,6 +274,7 @@ async function main() {
         await approve(lt, 'Deduct');
         assert.match(node('indRevCalculatedTotals').innerHTML, /processed/);
         assert.equal(node('indRevPreviewTitle').textContent, 'Review status');
+        assert.equal(node('indRevPreviewStrip').hidden, true);
         assert.equal(node('indRevAllocationDetails').hidden, true);
         assert.equal(auditMarkup(), '', 'finished session must clear the active allocation audit');
         assert.equal(recoveries('TEST001').length, 2);
@@ -262,6 +296,12 @@ async function main() {
         assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Rates configured|Deduction rate missing or zero/);
 
         const [split] = await open('TEST003');
+        assert.equal(node('indRevPreviewStrip').hidden, true);
+        ctx.window.toggleReviewSplit(split.id, true);
+        assert.equal(node('indRevPreviewStrip').hidden, false);
+        ctx.window.toggleReviewSplit(split.id, false);
+        assert.equal(node('indRevPreviewStrip').hidden, true);
+        ctx.window.toggleReviewSplit(split.id, true);
         assert.match(quickButton(split, 'Deduct'), / disabled /);
         assert.match(reviewMarkup().match(new RegExp('<input[^>]*id="group_deduct_' + split.id + '"[^>]*>'))[0], / disabled /);
         node('group_waive_' + split.id).value = '1';
@@ -279,6 +319,8 @@ async function main() {
         assert.equal(pending(split), 3);
         setRate('SPLIT', 300);
         const [readySplit] = await open('TEST003');
+        ctx.window.toggleReviewSplit(readySplit.id, true);
+        assert.equal(node('indRevPreviewStrip').hidden, false);
         assert.doesNotMatch(quickButton(readySplit, 'Deduct'), /disabled/);
         assert.doesNotMatch(reviewMarkup().match(new RegExp('<input[^>]*id="group_deduct_' + readySplit.id + '"[^>]*>'))[0], / disabled /);
         node('group_deduct_' + readySplit.id).value = '1';

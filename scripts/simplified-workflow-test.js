@@ -17,7 +17,10 @@ async function main() {
   assert.match(review, /No Deduction \(Waive\)/);
   assert.match(review, /Decide Later \(Hold\)/);
   assert.match(review, /Each action saves immediately/);
-  assert.match(html, /<details id="indRevHistoryDetails"/);
+  assert.match(html, /<dialog id="reviewHistoryDialog"/);
+  assert.doesNotMatch(html, /<details id="indRevHistoryDetails"/);
+  assert.ok(html.indexOf('id="reviewHistoryDialog"') > html.indexOf('id="indRevSaveBtn"'), 'history belongs outside the approval form');
+  assert.match(html, /id="indRevPreviewStrip" hidden/);
   assert.match(html, /for="indRevGeneralReason">Reason \*<\/label>/);
   assert.match(html, /for="indRevApprovedBy">Approved By \*<\/label>/);
   assert.match(html, /onclick="closeIndividualReviewModal\(\)">Close<\/button>/);

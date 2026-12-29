@@ -153,11 +153,11 @@ window.openIndividualReviewModal = function(reviewId) {
         : Number(review.excess_qty || 0);
     document.getElementById("indRevSummary").innerHTML = `
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Issued (Rule Scope)</span>
+            <span style="color: var(--muted); font-size: 12px;">Total Issued</span>
             <strong style="display: block; font-size: 20px; margin-top: 4px;">${totalIssued}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Allowed (Rule Scope)</span>
+            <span style="color: var(--muted); font-size: 12px;">Allowed</span>
             <strong style="display: block; font-size: 20px; margin-top: 4px;">${review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy'}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
@@ -167,7 +167,9 @@ window.openIndividualReviewModal = function(reviewId) {
     `;
 
     document.getElementById("indRevPreviewTitle").textContent = "Decision preview (not saved recovery)";
-    document.getElementById("indRevHistoryDetails").open = false;
+    document.getElementById("indRevPreviewStrip").hidden = false;
+    document.getElementById("indRevPendingCount").hidden = true;
+    window.closeReviewHistory();
     document.getElementById("indRevHistoryTitle").textContent = "Distribution History";
     renderReviewAllocationHistory([]);
     // Section 2: Past Two Year History
@@ -300,8 +302,22 @@ window.updateIndividualReviewSummary = function(reviewId) {
     }
 };
 
+window.openReviewHistory = function() {
+    if (reviewDecisionSaving || !document.getElementById("individualReviewModal").classList.contains("show")) return;
+    const dialog = document.getElementById("reviewHistoryDialog");
+    if (dialog.open) return;
+    document.getElementById("indRevHistorySubtitle").textContent = document.getElementById("indRevSubtitle").textContent;
+    dialog.showModal();
+};
+
+window.closeReviewHistory = function() {
+    const dialog = document.getElementById("reviewHistoryDialog");
+    if (dialog.open) dialog.close();
+};
+
 window.closeIndividualReviewModal = function() {
     if (reviewDecisionSaving) return;
+    window.closeReviewHistory();
     reviewSessionNeedsRefresh = false;
     showReviewDecisionError();
     const wasOpen = document.getElementById("individualReviewModal").classList.contains("show");
@@ -405,10 +421,15 @@ window.openItemReviewModal = function(...reviewIds) {
     document.getElementById("indRevTitle").textContent = "Review Extra Items";
     document.getElementById("indRevSubtitle").textContent = `${firstReview.employee_code} - ${firstReview.authoritative_employee_name || firstReview.employee_name} | ${firstReview.item_name}`;
     document.getElementById("indRevPreviewTitle").textContent = "Unsaved split preview";
-    document.getElementById("indRevHistoryDetails").open = false;
+    document.getElementById("indRevPreviewStrip").hidden = true;
+    const pendingCount = reviews.reduce((sum, review) => sum + Math.max(0, Number(review.remaining_qty ?? review.excess_qty ?? 0)), 0);
+    const pendingCountEl = document.getElementById("indRevPendingCount");
+    pendingCountEl.textContent = `${pendingCount} item${pendingCount === 1 ? '' : 's'} pending`;
+    pendingCountEl.hidden = false;
+    window.closeReviewHistory();
     document.getElementById("indRevSummary").innerHTML = `
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued (Rule Scope)</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Allowed (Rule Scope)</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Allowed</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Extra</span><strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${excessQty}</strong></article>
     `;
     
@@ -435,6 +456,7 @@ window.openItemReviewModal = function(...reviewIds) {
     document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="6" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No distribution history found for this calculation scope.</td></tr>';
     renderReviewAllocationHistory(reviews, target);
 
+    const mixedItems = new Set(reviews.map(review => String(review.item_name || '').trim().toLowerCase())).size > 1;
     document.getElementById("indRevTransactions").innerHTML = reviews.map((review) => {
         const unitName = review.unit || 'Unknown Unit';
         const itemName = review.item_name || 'Item';
@@ -448,28 +470,33 @@ window.openItemReviewModal = function(...reviewIds) {
         const deductionRate = reviewDeductionRate(review);
         const deductionPreview = deductionRate === null ? '' : `<div class="review-rate-calculation">₹${deductionRate.toFixed(2)} × ${remainingQty} = <strong>₹${(remainingQty * deductionRate).toFixed(2)}</strong></div>`;
         const rateDetails = deductionRate === null
-            ? `<div class="review-rate-warning review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Deduction Rate not configured</strong><div>Enter the salary deduction rate for this item and unit before deducting.</div>
-                <div class="review-rate-form">
-                    <label>Rate per item (₹)<input id="group_rate_${review.id}" type="number" min="0.01" step="0.01" placeholder="Enter rate"></label>
-                    ${review.live_rate == null ? `<label>New unit allowed quantity<input id="group_policy_qty_${review.id}" type="number" min="0" step="1" placeholder="Enter qty"></label>` : ''}
-                    <button type="button" class="primary" onclick="configureReviewRate(${review.id})">Save Deduction Rate</button>
-                </div>
-                ${review.live_rate == null ? '<small class="review-policy-quantity-hint">Enter the company’s allowed unit quantity. Use 0 only if none are allowed.</small>' : ''}
-                <small>Applies to this item and unit for all employees. Annual limits and Actual Price are unchanged. Saving refreshes quantities and clears unsaved choices; it does not deduct salary.</small>
-            </div>`
-            : `<div class="review-rate-details review-notice review-notice--success"><strong>Deduction rate configured</strong>${deductionPreview}<small>Amount if all remaining items are deducted.</small></div>`;
+            ? `<div class="review-rate-warning review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Rate missing</strong></div>
+                <button type="button" class="primary review-rate-toggle" id="group_rate_toggle_${review.id}" aria-expanded="false" aria-controls="group_rate_setup_${review.id}" onclick="toggleReviewRateSetup(${review.id}, true)">Set Deduction Rate</button>
+                <section id="group_rate_setup_${review.id}" class="review-rate-setup" hidden>
+                    <div class="review-rate-form">
+                        <label>Rate per item (₹)<input id="group_rate_${review.id}" type="number" min="0.01" step="0.01" placeholder="Enter rate"></label>
+                        ${review.live_rate == null ? `<label>New unit allowed quantity<input id="group_policy_qty_${review.id}" type="number" min="0" step="1" placeholder="Enter qty"></label>` : ''}
+                    </div>
+                    ${review.live_rate == null ? '<small class="review-policy-quantity-hint">Use the company’s allowed quantity; enter 0 only if no free items are allowed.</small>' : ''}
+                    <small>Applies to this item and unit for all employees. Saving refreshes reviews and clears unsaved choices. Annual limits and Actual Price are unchanged; no salary is deducted.</small>
+                    <div class="review-rate-setup-actions">
+                        <button type="button" class="primary" onclick="configureReviewRate(${review.id})">Save Deduction Rate</button>
+                        <button type="button" class="secondary" onclick="toggleReviewRateSetup(${review.id}, false)">Cancel</button>
+                    </div>
+                </section>`
+            : `<div class="review-rate-details review-notice review-notice--success"><strong>Deduction Amount</strong>${deductionPreview}<small>If all remaining items are deducted.</small></div>`;
 
         const all = remainingQty === 1 ? '' : ' All';
         const quickActions = `<button type="button" class="secondary review-decision-action review-action-deduct" onclick="saveItemReviewDecision(${review.id}, 'Deduct')" ${deductionRate === null ? 'disabled title="Set a deduction rate first"' : ''}>Deduct${all}${deductionRate === null ? ' (rate needed)' : ' ₹' + (remainingQty * deductionRate).toFixed(2)}</button>
-               <button type="button" class="secondary review-decision-action review-action-waive" onclick="saveItemReviewDecision(${review.id}, 'Waive')">${remainingQty === 1 ? 'No Deduction (Waive)' : 'No Deduction (Waive All)'}</button>
-               <button type="button" class="secondary review-decision-action review-action-hold" onclick="saveItemReviewDecision(${review.id}, 'Hold')">${remainingQty === 1 ? 'Decide Later (Hold)' : 'Decide Later (Hold All)'}</button>
+               <button type="button" class="secondary review-decision-action review-action-waive" onclick="saveItemReviewDecision(${review.id}, 'Waive')" title="No Deduction (Waive)">Waive${all}</button>
+               <button type="button" class="secondary review-decision-action review-action-hold" onclick="saveItemReviewDecision(${review.id}, 'Hold')" title="Decide Later (Hold)">Hold${all}</button>
                ${remainingQty > 1 ? `<button type="button" class="secondary" onclick="toggleReviewSplit(${review.id}, true)">Split Quantities</button>` : ''}`;
 
         return `
             <article class="panel flush review-unit-card">
                 <div class="review-unit-header">
-                    <div><strong>${escapeHtml(unitName)} — ${escapeHtml(itemName)}</strong>${target || wasHeld ? '<small class="review-held-label">Previously Held — Review Required</small>' : ''}</div>
-                    <span class="review-unit-pending">Still to decide: <strong id="group_remaining_${review.id}">${remainingQty}</strong></span>
+                    <div><strong>${escapeHtml(unitName)}${mixedItems ? ' — ' + escapeHtml(itemName) : ''}</strong>${target || wasHeld ? '<small class="review-held-label">Previously Held — Review Required</small>' : ''}</div>
+                    <span class="review-unit-pending">To decide: <strong id="group_remaining_${review.id}">${remainingQty}</strong></span>
                 </div>
                 <div class="review-unit-body">
                     ${previouslyDeducted || previouslyWaived || previouslyHeld ? `<div class="review-prior-decisions">
@@ -542,7 +569,10 @@ window.updateGroupedReviewSummary = function() {
     });
 
     document.getElementById("indRevCalculatedTotals").innerHTML = `<div><span>Deduct:</span> <strong class="text-red">${deductQty}</strong></div><div><span>Waive:</span> <strong class="text-green">${waiveQty}</strong></div><div><span>Hold:</span> <strong class="text-blue">${holdQty}</strong></div><div><span>Amount:</span> <strong class="text-red">${missingSelectedRate ? 'Rate required' : `₹${recoveryAmount.toFixed(2)}`}</strong></div>`;
-    if (reviews.length) document.getElementById("indRevSaveMsg").textContent = "Each action saves immediately and refreshes the review. Unsaved choices on other cards are cleared.";
+    document.getElementById("indRevPreviewStrip").hidden = !reviews.some(review =>
+        document.getElementById(`group_split_${review.id}`)?.style.display === 'block'
+    );
+    if (reviews.length) document.getElementById("indRevSaveMsg").textContent = "Each action saves immediately. Unsaved choices on other cards are cleared.";
 };
 
 function renderReviewSession() {
@@ -560,6 +590,8 @@ function renderReviewSession() {
     document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">All reviews completed. You can close this window when ready.</div>';
     renderReviewAllocationHistory([]);
     document.getElementById("indRevPreviewTitle").textContent = "Review status";
+    document.getElementById("indRevPreviewStrip").hidden = true;
+    document.getElementById("indRevPendingCount").hidden = true;
     document.getElementById("indRevCalculatedTotals").innerHTML = '<div class="text-green" style="font-weight:600;">All selected review quantities have been processed.</div>';
     document.getElementById("indRevSaveMsg").textContent = "All reviews completed. Close this window when ready.";
     document.getElementById("indRevSaveBtn").style.display = 'none';
@@ -578,7 +610,26 @@ window.toggleReviewSplit = function(reviewId, show) {
         });
         const msg = document.getElementById(`group_save_msg_${reviewId}`);
         if (msg) msg.textContent = '';
-        window.updateGroupedReviewSummary();
+    }
+    window.updateGroupedReviewSummary();
+};
+
+window.toggleReviewRateSetup = function(reviewId, show) {
+    if (reviewDecisionSaving || reviewSessionNeedsRefresh) return;
+    const setup = document.getElementById(`group_rate_setup_${reviewId}`);
+    const toggle = document.getElementById(`group_rate_toggle_${reviewId}`);
+    if (!setup || !toggle) return;
+    setup.hidden = !show;
+    toggle.hidden = Boolean(show);
+    toggle.setAttribute("aria-expanded", String(Boolean(show)));
+    if (show) {
+        document.getElementById(`group_rate_${reviewId}`)?.focus();
+    } else {
+        for (const prefix of ['group_rate_', 'group_policy_qty_']) {
+            const input = document.getElementById(prefix + reviewId);
+            if (input) input.value = '';
+        }
+        toggle.focus();
     }
 };
 
@@ -714,6 +765,8 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
             document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">The selected held quantity has been processed. Close this window when ready.</div>';
             renderReviewAllocationHistory([]);
             document.getElementById("indRevPreviewTitle").textContent = "Review status";
+            document.getElementById("indRevPreviewStrip").hidden = true;
+            document.getElementById("indRevPendingCount").hidden = true;
             document.getElementById("indRevCalculatedTotals").innerHTML = '<div class="text-green" style="font-weight:600;">Selected held quantity reviewed and saved.</div>';
             document.getElementById("indRevSaveMsg").textContent = 'This selected held quantity is complete. Close the window when ready.';
             document.getElementById("indRevSaveBtn").style.display = 'none';

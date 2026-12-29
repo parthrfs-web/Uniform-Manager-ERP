@@ -1049,7 +1049,10 @@
             <h3 id="indRevTitle">Review Extra Items</h3>
             <p id="indRevSubtitle" style="color: var(--blue); font-weight: 600;"></p>
           </div>
-          <button type="button" class="secondary" onclick="closeIndividualReviewModal()" aria-label="Close review">✕</button>
+          <div class="review-header-actions">
+            <button type="button" class="secondary review-history-link" id="indRevHistoryBtn" onclick="openReviewHistory()">View History</button>
+            <button type="button" class="secondary" onclick="closeIndividualReviewModal()" aria-label="Close review">✕</button>
+          </div>
         </div>
         
         <form id="individualReviewForm" class="review-modal-form">
@@ -1070,26 +1073,17 @@
                                 </div>
                             </div>
                         </div>
-                <details id="indRevHistoryDetails" class="panel review-history-details">
-                    <summary id="indRevHistoryTitle">Distribution History</summary>
-                    <div class="table-wrap review-history-wrap">
-                        <table>
-                            <thead>
-                                <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
-                            </thead>
-                            <tbody id="indRevHistoryRows"></tbody>
-                        </table>
-                    </div>
-                    <div id="indRevAllocationDetails" class="review-allocation-details" hidden></div>
-                </details>
-                <h4 class="review-unit-section-title">Choose what to do with extra items</h4>
+                <div class="review-unit-section-heading">
+                    <h4 class="review-unit-section-title">Pending Decisions</h4>
+                    <span id="indRevPendingCount" class="muted" hidden></span>
+                </div>
                 <div id="indRevTransactions"></div>
                 
             </div>
             
             <div class="modal-footer review-modal-footer" style="padding: 16px 20px; background: var(--panel);">
                 <div id="indRevError" class="review-decision-error" role="alert" hidden></div>
-                <div class="review-preview-strip">
+                <div class="review-preview-strip" id="indRevPreviewStrip" hidden>
                     <strong id="indRevPreviewTitle">Unsaved decision preview</strong>
                     <div id="indRevCalculatedTotals" class="review-preview-values"></div>
                 </div>
@@ -1100,6 +1094,24 @@
         </form>
       </div>
     </div>
+
+    <dialog id="reviewHistoryDialog" aria-labelledby="indRevHistoryTitle" class="review-history-dialog">
+        <div class="review-history-header">
+            <div><h3 id="indRevHistoryTitle">Distribution History</h3><p id="indRevHistorySubtitle" class="muted"></p></div>
+            <button type="button" class="secondary" onclick="closeReviewHistory()" autofocus>Back to Review</button>
+        </div>
+        <div class="review-history-content">
+                    <div class="table-wrap review-history-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
+                            </thead>
+                            <tbody id="indRevHistoryRows"></tbody>
+                        </table>
+                    </div>
+                    <div id="indRevAllocationDetails" class="review-allocation-details" hidden></div>
+        </div>
+    </dialog>
 
     <!-- PAYROLL ARCHIVE MODAL -->
     <div class="modal-backdrop" id="archiveRegisterModal">

@@ -1087,13 +1087,13 @@ tbody tr:hover { background: rgba(212, 175, 55, .055); }
 #individualReviewModal #indRevTransactions,
 #individualReviewModal #indRevTransactions > * { min-width: 0; }
 #individualReviewModal #indRevTransactions { overflow-wrap: anywhere; }
-#individualReviewModal .review-history-wrap {
+#reviewHistoryDialog .review-history-wrap {
   max-width: 100%;
   overflow-x: auto;
   overflow-y: visible;
   overscroll-behavior-x: contain;
 }
-#individualReviewModal .review-history-wrap table { min-width: 760px; }
+#reviewHistoryDialog .review-history-wrap table { min-width: 760px; }
 #individualReviewModal .review-modal-footer { flex-wrap: wrap; }
 #individualReviewModal .review-modal-footer #indRevSaveMsg { min-width: 180px; }
 #individualReviewModal .review-decision-error {
@@ -1597,13 +1597,10 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal #indRevSummary { margin-bottom: 12px !important; }
 #individualReviewModal .review-approval-fields { margin-bottom: 12px; }
 #individualReviewModal .review-approval-inputs { padding: 8px 16px 12px; }
-#individualReviewModal .review-history-details { padding: 12px 16px; margin: 0 0 14px; min-width: 0; }
-#individualReviewModal .review-history-details > summary { cursor: pointer; font-weight: 600; color: var(--ink); }
-#individualReviewModal .review-history-details[open] > summary { margin-bottom: 12px; }
-#individualReviewModal .review-history-wrap { border: 1px solid var(--line); border-radius: 6px; }
-#individualReviewModal .review-history-wrap table { margin: 0; white-space: normal; }
-#individualReviewModal .review-history-wrap th,
-#individualReviewModal .review-history-wrap td { white-space: normal; overflow-wrap: anywhere; }
+#reviewHistoryDialog .review-history-wrap { border: 1px solid var(--line); border-radius: 6px; }
+#reviewHistoryDialog .review-history-wrap table { margin: 0; white-space: normal; }
+#reviewHistoryDialog .review-history-wrap th,
+#reviewHistoryDialog .review-history-wrap td { white-space: normal; overflow-wrap: anywhere; }
 #individualReviewModal .review-unit-section-title { margin: 0 0 12px; }
 #individualReviewModal #indRevTransactions {
   display: grid;
@@ -1621,7 +1618,7 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal .review-held-label { color: #93c5fd; display: block; margin-top: 3px; font-size: 12px; }
 #individualReviewModal .review-unit-pending { color: #f5d76e; font-size: 12px; font-weight: 600; background: #342817; border: 1px solid #77602d; border-radius: 6px; padding: 4px 8px; }
 #individualReviewModal .review-unit-body { display: grid; gap: 10px; padding: 12px 14px; background: #0f141b; }
-#individualReviewModal .review-prior-decisions, #individualReviewModal .review-scope-details { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; }
+#individualReviewModal .review-prior-decisions, #reviewHistoryDialog .review-scope-details { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 12px; }
 #individualReviewModal .review-unit-body .review-notice { margin: 0; padding: 10px 12px; }
 #individualReviewModal .review-rate-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 8px 0; }
 #individualReviewModal .review-rate-form label { display: grid; gap: 4px; flex: 1 1 130px; min-width: 0; font-size: 12px; }
@@ -1638,18 +1635,47 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal .review-action-hold:not(:disabled) { color: #93c5fd; background: #192c43; border-color: #60a5fa; }
 #individualReviewModal .review-action-deduct:disabled { cursor: not-allowed; }
 #individualReviewModal .review-split-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 8px; margin-bottom: 10px; }
-#individualReviewModal .review-allocation-details { margin-top: 14px; }
-#individualReviewModal .review-allocation-details[hidden] { display: none; }
-#individualReviewModal .review-allocation-details > h4 { margin: 0 0 10px; }
-#individualReviewModal .review-allocation-group { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
-#individualReviewModal .review-allocation-group h5 { margin: 0 0 8px; font-size: 13px; }
-#individualReviewModal .review-allocation-table { overflow-x: auto; }
-#individualReviewModal .review-allocation-table table { min-width: 800px; margin: 0; }
-#individualReviewModal .review-allocation-table td, #individualReviewModal .review-allocation-table th { padding: 8px; font-size: 12px; }
-#individualReviewModal .review-scope-details { margin-bottom: 8px; }
+#reviewHistoryDialog .review-allocation-details { margin-top: 14px; }
+#reviewHistoryDialog .review-allocation-details[hidden] { display: none; }
+#reviewHistoryDialog .review-allocation-details > h4 { margin: 0 0 10px; }
+#reviewHistoryDialog .review-allocation-group { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+#reviewHistoryDialog .review-allocation-group h5 { margin: 0 0 8px; font-size: 13px; }
+#reviewHistoryDialog .review-allocation-table { overflow-x: auto; }
+#reviewHistoryDialog .review-allocation-table table { min-width: 800px; margin: 0; }
+#reviewHistoryDialog .review-allocation-table td, #reviewHistoryDialog .review-allocation-table th { padding: 8px; font-size: 12px; }
+#reviewHistoryDialog .review-scope-details { margin-bottom: 8px; }
 #individualReviewModal .review-preview-strip { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 #individualReviewModal #indRevPreviewTitle { color: var(--muted); }
 #individualReviewModal .review-preview-values { display: flex; flex-wrap: wrap; gap: 6px 20px; min-width: 0; }
 #individualReviewModal .review-preview-values > div { overflow-wrap: anywhere; }
 #individualReviewModal .review-preview-values span { color: var(--muted); }
 #individualReviewModal .review-modal-footer { padding: 10px 16px !important; gap: 8px 12px; }
+
+/* Keep history available without embedding audit tables in daily approval work. */
+#reviewHistoryDialog {
+  width: min(94vw, 1400px); max-width: 94vw; max-height: 88vh;
+  padding: 0; margin: auto; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+#reviewHistoryDialog[open] { display: flex; flex-direction: column; }
+#reviewHistoryDialog:not([open]) { display: none; }
+#reviewHistoryDialog::backdrop { background: rgba(0, 0, 0, .70); }
+#reviewHistoryDialog .review-history-header {
+  flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid var(--line);
+}
+#reviewHistoryDialog .review-history-header h3, #reviewHistoryDialog .review-history-header p { margin: 0; }
+#reviewHistoryDialog .review-history-header p { margin-top: 4px; }
+#reviewHistoryDialog .review-history-content { min-height: 0; overflow: auto; padding: 14px 18px; overscroll-behavior: contain; }
+#individualReviewModal .review-header-actions { display: flex; align-items: center; gap: 8px; }
+#individualReviewModal .review-history-link { font-size: 12px; white-space: nowrap; }
+#individualReviewModal .review-unit-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+#individualReviewModal .review-unit-section-heading .review-unit-section-title { margin: 0; }
+#individualReviewModal #indRevPendingCount { font-size: 12px; }
+#individualReviewModal .review-rate-warning .review-notice-title { margin: 0; }
+#individualReviewModal .review-rate-setup { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
+#individualReviewModal .review-rate-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#individualReviewModal .review-rate-setup[hidden],
+#individualReviewModal .review-rate-toggle[hidden],
+#individualReviewModal #indRevPreviewStrip[hidden],
+#individualReviewModal #indRevPendingCount[hidden] { display: none; }
