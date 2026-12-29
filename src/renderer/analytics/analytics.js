@@ -312,8 +312,8 @@ function renderDetailedDeductionReport(data) {
     }
     const items = data.items || [];
     const itemInfo = new Map((data.itemInfo || []).map((entry) => [entry.item, entry]));
-    const fixedHeaders = ['Sr.', 'Sr. No. in their Register', 'Code', 'Name', 'Father', 'Unit', 'For Month of', 'Deducted in Month of'];
-    const columns = [...fixedHeaders, ...items, 'Total'];
+    const fixedHeaders = ['Sr', 'Sr. No. in their Reg.', 'Code', 'Name', 'Father', 'Unit', 'For Month of', 'Deducted in Month of'];
+    const columns = [...fixedHeaders, ...items, 'Total', 'REMARK'];
     const metaRow = (label, key) => {
         const cells = Array(columns.length).fill('');
         cells[7] = label;
@@ -326,7 +326,7 @@ function renderDetailedDeductionReport(data) {
         <td>${escapeHtmlLocal(row.employee_name)}</td><td>${escapeHtmlLocal(row.father_name)}</td><td>${escapeHtmlLocal(row.unit)}</td>
         <td>${escapeHtmlLocal(row.for_month)}</td><td>${escapeHtmlLocal(row.deduction_month_display || 'N/A')}</td>
         ${items.map((item) => `<td class="number-cell">${Number(row.items[item] || 0)}</td>`).join('')}
-        <td class="number-cell"><strong>${formatCost(row.total)}</strong></td>
+        <td class="number-cell"><strong>${formatCost(row.total)}</strong></td><td>${escapeHtmlLocal(row.remarks || "")}</td>
     </tr>`).join('');
     container.innerHTML = `<div class="panel flush"><div class="detailed-report-table-wrap"><table class="detailed-report-table">${header}<tbody>${rows}</tbody></table></div><p class="muted" style="padding: 0 16px 14px;">Actual Rate and annual limits show current settings. Deduction Rate shows the effective approved rate (Varies if different approvals have different rates). Totals use saved payroll amounts, allocated by quantity when a review covers multiple issue records.</p></div>`;
 }
@@ -373,7 +373,7 @@ function openDetailedReportEditor() {
         sections.push(`<section class="panel flush" style="padding:14px;margin-bottom:12px;"><h4 style="margin:0 0 8px;">${escapeHtmlLocal(info.item)}</h4>${contextRows}<div><strong>Actual Price · Global Item Value</strong>${actualRateField}</div></section>`);
     });
     window.DetailedReportEditGroups = groups;
-    content.innerHTML = `<p class="muted">Max Supplied p.a. is controlled by ${mode === 'combined' ? 'both global annual and unit-specific policies' : mode === 'unit_wise' ? 'unit-specific entitlements' : 'global item-wise annual limits'} for the selected report context. The editable Deduction Rate is the unit policy fallback; a positive global Actual Price takes precedence for new deductions. Editing settings does not rewrite previously approved amounts.</p>${sections.join('')}`;
+    content.innerHTML = `<p class="muted">Max Supplied p.a. is controlled by ${mode === 'combined' ? 'both global annual and unit-specific policies' : mode === 'unit_wise' ? 'unit-specific entitlements' : 'global item-wise annual limits'} for the selected report context. The Deduction Rate is the amount recovered from salary per extra item for each unit. Actual Price is the company item value and does not determine salary recovery. Editing settings does not rewrite previously approved amounts.</p>${sections.join('')}`;
     const message = document.getElementById('detailedReportEditorMessage');
     if (message) message.textContent = '';
     backdrop.classList.add('show'); backdrop.setAttribute('aria-hidden', 'false');

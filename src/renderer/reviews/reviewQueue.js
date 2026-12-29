@@ -90,7 +90,7 @@ function reviewDeductionRate(review) {
 }
 
 function missingReviewRateMessage(review) {
-    return `Set a positive Deduction Rate in Rules & Prices → Unit-wise Entitlement Configuration for ${review.item_name || 'this item'} / ${review.unit || 'Unknown Unit'} before deducting.`;
+    return `Set a positive Deduction Rate in Rules & Prices → Salary Deduction Rates by Unit for ${review.item_name || 'this item'} / ${review.unit || 'Unknown Unit'} before deducting.`;
 }
 
 function beginReviewSave() {
@@ -146,15 +146,15 @@ window.openIndividualReviewModal = function(reviewId) {
         : Number(review.excess_qty || 0);
     document.getElementById("indRevSummary").innerHTML = `
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Issued in Entitlement Scope</span>
+            <span style="color: var(--muted); font-size: 12px;">Total Issued Under Rule</span>
             <strong style="display: block; font-size: 20px; margin-top: 4px;">${totalIssued}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Allowed in Entitlement Scope</span>
+            <span style="color: var(--muted); font-size: 12px;">Free Quantity Under Rule</span>
             <strong style="display: block; font-size: 20px; margin-top: 4px;">${review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy'}</strong>
         </article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;">
-            <span style="color: var(--muted); font-size: 12px;">Total Excess in Entitlement Scope</span>
+            <span style="color: var(--muted); font-size: 12px;">Total Extra Quantity</span>
             <strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${totalExcess}</strong>
         </article>
     `;
@@ -208,7 +208,7 @@ window.openIndividualReviewModal = function(reviewId) {
                         <div><span style="color: var(--muted);">Previously deducted:</span> <strong class="text-red">${Number(child.deducted_quantity || 0)}</strong></div>
                         <div><span style="color: var(--muted);">Previously waived:</span> <strong class="text-green">${Number(child.waived_quantity || 0)}</strong></div>
                         <div><span style="color: var(--muted);">Currently held:</span> <strong class="text-blue">${Number(child.held_quantity || 0)}</strong></div>
-                        <div><span style="color: var(--muted);">Remaining undecided:</span> <strong class="text-amber">${Number(child.remaining_quantity || 0)}</strong></div>
+                        <div><span style="color: var(--muted);">Still to decide:</span> <strong class="text-amber">${Number(child.remaining_quantity || 0)}</strong></div>
                         ${child.issue_remarks ? `<div style="grid-column: 1 / -1;"><span style="color: var(--muted);">Original Remarks:</span> ${escapeHtml(child.issue_remarks)}</div>` : ''}
                     </div>
                     <div style="padding: 16px; border-top: 1px solid var(--line); background: #0f141b;">
@@ -354,9 +354,9 @@ window.openItemReviewModal = function(...reviewIds) {
     document.getElementById("indRevTitle").textContent = "Review Excess Transactions";
     document.getElementById("indRevSubtitle").textContent = `${firstReview.employee_code} - ${firstReview.employee_name} | ${firstReview.item_name}`;
     document.getElementById("indRevSummary").innerHTML = `
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued in Entitlement Scope</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Allowed in Entitlement Scope</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
-        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Excess in Entitlement Scope</span><strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${excessQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued Under Rule</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Free Quantity Under Rule</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
+        <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Extra Quantity</span><strong class="text-amber" style="display: block; font-size: 20px; margin-top: 4px;">${excessQty}</strong></article>
     `;
     
     const historyTitle = document.getElementById("indRevHistoryTitle");
@@ -410,7 +410,7 @@ window.openItemReviewModal = function(...reviewIds) {
                     <span>Deducted: <strong>${Number(child.deducted_quantity || 0)}</strong></span>
                     <span>Waived: <strong>${Number(child.waived_quantity || 0)}</strong></span>
                     <span>Held: <strong>${Number(child.held_quantity || 0)}</strong></span>
-                    <span>Remaining undecided: <strong>${Number(child.remaining_quantity || 0)}</strong></span>
+                    <span>Still to decide: <strong>${Number(child.remaining_quantity || 0)}</strong></span>
                 </div>
             </div>`;
         }).join('');
@@ -429,13 +429,13 @@ window.openItemReviewModal = function(...reviewIds) {
             : `<div class="review-rate-details">Deduction Rate: <strong>₹${deductionRate.toFixed(2)}</strong> per item${deductionPreview}</div>`;
 
         const quickActions = remainingQty === 1
-            ? `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct</button>
-               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Waive')">Waive</button>
-               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Hold')">Hold</button>`
-            : `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct All</button>
-               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Waive')">Waive All</button>
-               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Hold')">Hold All</button>
-               <button type="button" class="secondary" onclick="toggleReviewSplit(${review.id}, true)">Split Decision</button>`;
+            ? `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct${deductionRate === null ? "" : " ₹" + (remainingQty * deductionRate).toFixed(2)}</button>
+               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Waive')">No Deduction (Waive)</button>
+               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Hold')">Decide Later (Hold)</button>`
+            : `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct All${deductionRate === null ? "" : " ₹" + (remainingQty * deductionRate).toFixed(2)}</button>
+               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Waive')">No Deduction (Waive All)</button>
+               <button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Hold')">Decide Later (Hold All)</button>
+               <button type="button" class="secondary" onclick="toggleReviewSplit(${review.id}, true)">Split Quantities</button>`;
 
         return `
             <div class="panel flush" style="margin-bottom: 16px;">
@@ -444,17 +444,17 @@ window.openItemReviewModal = function(...reviewIds) {
                     <span style="color: var(--muted); font-size: 12px;">${transactionCount} excess transaction(s) in this review group</span>
                 </div>
                 <div style="padding: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; font-size: 13px; background: var(--panel);">
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Total issued in entitlement scope</span><strong style="font-size: 16px;">${issued}</strong></div>
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Allowed in entitlement scope</span><strong style="font-size: 16px;">${allowed}</strong></div>
-                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Excess in this review group</span><strong class="text-amber" style="font-size: 16px;">${excess}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Issued under rule</span><strong style="font-size: 16px;">${issued}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Free quantity under rule</span><strong style="font-size: 16px;">${allowed}</strong></div>
+                    <div><span style="color: var(--muted); display: block; margin-bottom: 4px;">Extra quantity at this unit</span><strong class="text-amber" style="font-size: 16px;">${excess}</strong></div>
                 </div>
-                ${transactionDetails ? `<div style="padding:0 16px 14px; display:grid; gap:8px; background:var(--panel);"><strong style="font-size:12px; color:var(--muted);">Individual distribution quantities</strong>${transactionDetails}</div>` : ''}
+                ${transactionDetails ? `<details class="review-transaction-details"><summary>View individual distribution quantities</summary>${transactionDetails}</details>` : ''}
                 <div style="padding: 16px; border-top: 1px solid var(--line); background: #0f141b;">
                     <div style="display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 14px;">
                         <span>Previously deducted: <strong class="text-red">${previouslyDeducted}</strong></span>
                         <span>Previously waived: <strong class="text-green">${previouslyWaived}</strong></span>
                         <span>Previously held: <strong class="text-blue">${previouslyHeld}</strong></span>
-                        <span>Remaining undecided: <strong id="group_remaining_${review.id}" class="text-amber">${remainingQty}</strong></span>
+                        <span>Still to decide: <strong id="group_remaining_${review.id}" class="text-amber">${remainingQty}</strong></span>
                     </div>
                     ${remainingQty > 0 ? rateDetails : ''}
                     ${remainingQty > 0 ? `<div id="group_quick_${review.id}" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">${quickActions}</div>` : '<div style="color:var(--muted); margin-bottom:14px;">All excess quantity has been processed.</div>'}
@@ -749,7 +749,7 @@ window.openManageHoldModal = function(...reviewIds) {
               <span>Waived: <strong class="text-green">${Number(review.sum_waive || 0)}</strong></span>
               <span>Held here: <strong class="text-blue">${Number(child.held_quantity || 0)}</strong></span>
               <span>Item held total: <strong class="text-blue">${overallHeld}</strong></span>
-              <span>Remaining undecided: <strong class="text-amber">${Number(child.remaining_quantity || 0)}</strong></span>
+              <span>Still to decide: <strong class="text-amber">${Number(child.remaining_quantity || 0)}</strong></span>
             </div>
           </article>`).join('')}
     `;

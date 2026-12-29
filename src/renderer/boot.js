@@ -9,7 +9,7 @@ const views = {
   held_records: ["On Hold", "View, search, filter, and resolve uniform quantities currently on hold."],
   correction: ["Make Corrections", "Correct finalized review decisions safely."],
   correction_history: ["Change History", "Audit log of all corrected review decisions."],
-  policies: ["Rules & Prices", "Configure annual item limits and unit-specific entitlements."],
+  policies: ["Rules & Prices", "Set free quantities, salary deduction rates and actual item prices."],
   reset: ["Data Management", "Backup, restore, or securely reset application data."],
   
   // Analytics
@@ -156,14 +156,8 @@ function injectCorrectionUI() {
         btnHistory.dataset.view = "correction_history";
         btnHistory.textContent = "Change History";
 
-        const payrollNavButton = navMiddle.querySelector('[data-view="deductions"]');
-        if (payrollNavButton) {
-            payrollNavButton.insertAdjacentElement('afterend', btnCorrection);
-            btnCorrection.insertAdjacentElement('afterend', btnHistory);
-        } else {
-            navMiddle.appendChild(btnCorrection);
-            navMiddle.appendChild(btnHistory);
-        }
+        navMiddle.appendChild(btnCorrection);
+        navMiddle.appendChild(btnHistory);
     }
 
     const main = document.querySelector("main");

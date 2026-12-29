@@ -28,6 +28,8 @@ function renderDashboard() {
   document.getElementById("dashExcessEmployees").textContent = excessEmployees;
 
   document.getElementById("dashPendingReviews").textContent = state.reviewPendingCount || 0;
+  const missingRates = document.getElementById("dashMissingRates");
+  if (missingRates) missingRates.textContent = (state.missingDeductionRates || []).length;
   document.getElementById("dashTotalReviews").textContent = state.reviewTotalCount || 0;
   document.getElementById("dashHeldCases").textContent = heldCount;
   document.getElementById("dashWaivedCases").textContent = waivedCount;

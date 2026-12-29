@@ -339,7 +339,7 @@ function renderPolicies() {
   const modeSelect = document.getElementById("reviewCalculationMode");
   if (modeSelect) modeSelect.value = state.reviewQueueCalculationMode || "item_annual";
   const modeStatus = document.getElementById("reviewCalculationModeStatus");
-  if (modeStatus) modeStatus.textContent = `Current mode: ${({ item_annual: "Item-wise Annual", unit_wise: "Unit-wise", combined: "Combined (Both)" })[modeSelect?.value || state.reviewQueueCalculationMode] || "Item-wise Annual"}`;
+  if (modeStatus) modeStatus.textContent = `Current mode: ${({ item_annual: "Annual limit across all units", unit_wise: "Separate limit for each unit", combined: "Combined (annual and unit limits)" })[modeSelect?.value || state.reviewQueueCalculationMode] || "Annual limit across all units"}`;
 
   const annualPolicies = state.annualPolicies || [];
   renderTableRows("annualPolicyRows", annualPolicies, (row) => `
@@ -923,7 +923,7 @@ document.getElementById("reviewCalculationModeForm")?.addEventListener("submit",
     stopProgress();
     render();
     setView("policies");
-    const modeName = ({ item_annual: "Item-wise Annual", unit_wise: "Unit-wise", combined: "Combined (Both)" })[selectedMode];
+    const modeName = ({ item_annual: "Annual limit across all units", unit_wise: "Separate limit for each unit", combined: "Combined (annual and unit limits)" })[selectedMode];
     toast(`${modeName} mode applied. Review Queue recalculated: ${result.generated} pending rows.`);
   } catch (error) {
     stopProgress();
@@ -1069,8 +1069,8 @@ function initManagementToolsUI() {
   const toolsHtml = `
       <div class="panel" id="managementToolsPanel" style="margin-top: 24px;">
           <div class="panel-heading">
-              <h3>Management Tools</h3>
-              <p>Bulk administrative operations for Unit Entitlements.</p>
+              <h3>Set Rates and Quantities for Multiple Units</h3>
+              <p>Select an item and the units that share the same rate or free quantity.</p>
           </div>
           
           <div style="padding: 0 18px 18px; display: grid; gap: 18px;">
@@ -1109,9 +1109,9 @@ function initManagementToolsUI() {
                           </div>
 
                           <label style="display: flex; align-items: center; gap: 8px;">
-                              <input type="checkbox" id="bulkCreateMissing" /> Create missing unit-item policies
+                              <input type="checkbox" id="bulkCreateMissing" /> Create missing unit-item policies (add rates for new units)
                           </label>
-                          <p class="muted" style="margin: 0;">For missing policies, enter a positive deduction rate and an explicit unit allowed quantity. Tick Update Allowed Quantity only to change existing unit quantities. Annual entitlements and Actual Prices are not changed.</p>
+                          <p class="muted" style="margin: 0;">To add rates for units with no policy, tick Create missing unit-item policies and enter both the deduction rate and free quantity. To change only existing rates, leave Update Allowed Quantity unticked. Annual free quantities and actual item prices are not changed.</p>
                           <div style="border: 1px solid var(--line); border-radius: 6px; padding: 12px; background: #111821;">
                               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                                   <strong style="color: var(--muted);">Unit Selection</strong>

@@ -17,7 +17,7 @@
     import: ["excel", "workbook", "upload", "spreadsheet"],
     employees: ["staff", "personnel", "people"],
     issues: ["distribution register", "distribution", "uniform issue", "issued", "register"],
-    policies: ["entitlements", "actual prices", "entitlement", "policy", "annual policy", "unit policy"],
+    policies: ["entitlements", "actual prices", "entitlement", "policy", "annual policy", "unit policy", "deduction rate", "salary deduction rate", "free quantity", "missing rates"],
     review: ["review queue", "reviews", "excess", "pending", "decision"],
     held_records: ["held records", "hold", "held", "on hold"],
     deductions: ["payroll register", "payroll", "salary", "deduction", "recovery"],
