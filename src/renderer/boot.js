@@ -33,9 +33,17 @@ function setView(name) {
       el.classList.toggle("active", el.id === name);
   });
   
+  const sidebarView = uniformReportViews.includes(name) ? "analytics_monthly" : name;
   document.querySelectorAll(".nav-button").forEach((el) => {
-      const sidebarView = uniformReportViews.includes(name) ? "analytics_monthly" : name;
-      el.classList.toggle("active", el.dataset.view === sidebarView);
+      const isActive = el.dataset.view === sidebarView;
+      el.classList.toggle("active", isActive);
+      if (isActive) {
+        el.setAttribute("aria-current", "page");
+        const group = el.closest("details.nav-group");
+        if (group) group.open = true;
+      } else {
+        el.removeAttribute("aria-current");
+      }
   });
   
   const titleEl = document.getElementById("viewTitle");
@@ -127,39 +135,6 @@ async function loadState() {
 }
 
 function injectCorrectionUI() {
-    const navMiddle = document.querySelector(".sidebar-section-middle");
-    if (navMiddle) {
-        const identityButton = navMiddle.querySelector('[data-view="employee_identity_reviews"]') || document.createElement("button");
-        identityButton.className = "nav-button";
-        identityButton.dataset.view = "employee_identity_reviews";
-        identityButton.textContent = "Duplicate Employees";
-        const employeesButton = navMiddle.querySelector('[data-view="employees"]');
-        if (employeesButton) employeesButton.insertAdjacentElement('afterend', identityButton);
-        else navMiddle.appendChild(identityButton);
-        const heldButton = navMiddle.querySelector('[data-view="held_records"]') || document.createElement("button");
-        heldButton.className = "nav-button";
-        heldButton.dataset.view = "held_records";
-        heldButton.textContent = "On Hold";
-        const payrollButton = navMiddle.querySelector('[data-view="deductions"]');
-        const reviewButton = navMiddle.querySelector('[data-view="review"]');
-        if (reviewButton) reviewButton.insertAdjacentElement('afterend', heldButton);
-        else if (payrollButton) navMiddle.insertBefore(heldButton, payrollButton);
-        else navMiddle.appendChild(heldButton);
-
-        const btnCorrection = navMiddle.querySelector('[data-view="correction"]') || document.createElement("button");
-        btnCorrection.className = "nav-button";
-        btnCorrection.dataset.view = "correction";
-        btnCorrection.textContent = "Make Corrections";
-        
-        const btnHistory = navMiddle.querySelector('[data-view="correction_history"]') || document.createElement("button");
-        btnHistory.className = "nav-button";
-        btnHistory.dataset.view = "correction_history";
-        btnHistory.textContent = "Change History";
-
-        navMiddle.appendChild(btnCorrection);
-        navMiddle.appendChild(btnHistory);
-    }
-
     const main = document.querySelector("main");
     if (main) {
         if (!document.getElementById('employee_identity_reviews')) {

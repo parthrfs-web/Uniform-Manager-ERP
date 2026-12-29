@@ -27,33 +27,43 @@
         </div>
       </div>
 
-      <nav class="sidebar-section-middle">
-        <div class="nav-header">Daily Work</div>
-        <button class="nav-button" data-view="dashboard">Dashboard</button>
-        <button class="nav-button" data-view="import">Import Excel</button>
-        <button class="nav-button" data-view="review">Pending Approvals</button>
-        <button class="nav-button" data-view="deductions">Salary Deductions</button>
-        
-        <div class="nav-header">Reports</div>
-        <button class="nav-button" data-view="analytics_monthly">Uniform Report</button>
-        <!-- FIXED: Replaced <a> tag with proper nav-button for consistent styling and routing -->
-        <button class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
-        <button class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
-        <div class="nav-header">Manage Records &amp; Rates</div>
-        <button class="nav-button" data-view="employees">Employees</button>
-        <button class="nav-button" data-view="issues">Uniform Records</button>
-        <button class="nav-button" data-view="policies">Rules &amp; Prices</button>
+      <nav class="sidebar-section-middle" aria-label="Application navigation">
+        <details class="nav-group" open>
+          <summary class="nav-header">Daily Work</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="dashboard">Dashboard</button>
+            <button type="button" class="nav-button" data-view="import">Import Excel</button>
+            <button type="button" class="nav-button" data-view="review">Pending Approvals</button>
+            <button type="button" class="nav-button" data-view="held_records">On Hold</button>
+            <button type="button" class="nav-button" data-view="deductions">Salary Deductions</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Reports</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="analytics_monthly">Uniform Report</button>
+            <button type="button" class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
+            <button type="button" class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Manage Records</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="employees">Employees</button>
+            <button type="button" class="nav-button" data-view="employee_identity_reviews">Duplicate Employees</button>
+            <button type="button" class="nav-button" data-view="issues">Uniform Records</button>
+            <button type="button" class="nav-button" data-view="correction">Make Corrections</button>
+            <button type="button" class="nav-button" data-view="correction_history">Change History</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Settings</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="policies">Rules &amp; Prices</button>
+            <button type="button" class="nav-button danger-nav" data-view="reset">Data Management</button>
+          </div>
+        </details>
       </nav>
-
-      <div class="sidebar-section-bottom">
-        <nav>
-          <button class="nav-button danger-nav" data-view="reset">Data Management</button>
-        </nav>
-        <div class="db-box">
-          <span>Local database</span>
-          <strong id="dbPath">Loading...</strong>
-        </div>
-      </div>
 
     </aside>
 
@@ -285,6 +295,10 @@
               <p>Safely backup your entire system or restore from a previous backup file.</p>
             </div>
           </div>
+          <details class="database-location">
+            <summary>Database location (for support)</summary>
+            <p class="muted" id="dbPath">Loading...</p>
+          </details>
           <div class="two-col">
             <article style="padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #131922;">
               <h4 style="margin: 0 0 8px;">Backup System</h4>

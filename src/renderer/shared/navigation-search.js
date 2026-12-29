@@ -45,10 +45,8 @@
   }
 
   function getSection(button) {
-    let sibling = button.previousElementSibling;
-    while (sibling && !sibling.classList.contains("nav-header")) sibling = sibling.previousElementSibling;
-    if (sibling) return sibling.textContent.trim();
-    return button.classList.contains("danger-nav") ? "Settings" : "Workspace";
+    const heading = button.closest("details.nav-group")?.querySelector("summary");
+    return heading?.textContent.trim() || "Workspace";
   }
 
   function buildPageIndex() {
@@ -108,8 +106,7 @@
   }
 
   function renderResults() {
-    // The boot process injects a few functional routes asynchronously; rebuild
-    // from the live sidebar whenever search is opened or refined.
+    // Index all destinations, including those in collapsed navigation groups.
     buildPageIndex();
     const query = input.value.trim().toLocaleLowerCase();
     if (!query) {
@@ -215,6 +212,5 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     buildPageIndex();
-    // The app boot callback installs dynamic sidebar destinations before this one.
   });
 })();
