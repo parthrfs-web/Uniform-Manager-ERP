@@ -1046,10 +1046,10 @@
       <div class="modal review-workspace-modal">
         <div class="modal-header">
           <div>
-            <h3 id="indRevTitle">Review Excess Transactions</h3>
+            <h3 id="indRevTitle">Review Extra Items</h3>
             <p id="indRevSubtitle" style="color: var(--blue); font-weight: 600;"></p>
           </div>
-          <button type="button" class="secondary" onclick="closeIndividualReviewModal()">✕</button>
+          <button type="button" class="secondary" onclick="closeIndividualReviewModal()" aria-label="Close review">✕</button>
         </div>
         
         <form id="individualReviewForm" class="review-modal-form">
@@ -1058,51 +1058,42 @@
                 <div class="mini-stats" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 24px;" id="indRevSummary"></div>
                 
                 <div class="panel flush review-approval-fields">
-                            <div class="panel-heading" style="padding: 12px 16px;"><h4 style="margin: 0;">Before choosing a decision</h4></div>
+                            <div class="panel-heading" style="padding: 12px 16px;"><h4 style="margin: 0;">Approval Details</h4></div>
                             <div class="review-approval-inputs">
                                 <div>
-                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevGeneralReason">General Reason</label>
+                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevGeneralReason">Reason *</label>
                                     <input type="text" id="indRevGeneralReason" required placeholder="General reason for review..." style="width: 100%; background: #0f141b;">
                                 </div>
                                 <div>
-                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevApprovedBy">Approved By</label>
+                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevApprovedBy">Approved By *</label>
                                     <input type="text" id="indRevApprovedBy" required placeholder="Name of approver" style="width: 100%; background: #0f141b;">
                                 </div>
                             </div>
                         </div>
-                <div class="review-modal-columns">
-                    <div class="review-modal-column review-transactions-column">
-                        <h4 style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Choose what to do with extra items</h4>
-                        <div id="indRevTransactions" style="display: flex; flex-direction: column; gap: 16px;"></div>
+                <details id="indRevHistoryDetails" class="panel review-history-details">
+                    <summary id="indRevHistoryTitle">Distribution History</summary>
+                    <div class="table-wrap review-history-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
+                            </thead>
+                            <tbody id="indRevHistoryRows"></tbody>
+                        </table>
                     </div>
-                    
-                    <div class="review-modal-column review-history-column">
-                        <h4 id="indRevHistoryTitle" style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Distribution History</h4>
-                        <div class="table-wrap review-history-wrap" style="border: 1px solid var(--line); border-radius: 6px;">
-                            <table style="margin: 0;">
-                                <thead style="position: sticky; top: 0; z-index: 1;">
-                                    <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
-                                </thead>
-                                <tbody id="indRevHistoryRows"></tbody>
-                            </table>
-                        </div>
-                        
-                        <div class="panel flush" style="margin-top: 24px;">
-                            <div class="panel-heading" style="background: #131922; padding: 12px 16px;"><h4 style="margin: 0;">Calculated Totals</h4></div>
-                            <div id="indRevCalculatedTotals" style="padding: 16px; display: grid; gap: 12px;"></div>
-                        </div>
-                        
-
-
-                    </div>
-                </div>
+                </details>
+                <h4 class="review-unit-section-title">Choose what to do with extra items</h4>
+                <div id="indRevTransactions"></div>
                 
             </div>
             
             <div class="modal-footer review-modal-footer" style="padding: 16px 20px; background: var(--panel);">
                 <div id="indRevError" class="review-decision-error" role="alert" hidden></div>
+                <div class="review-preview-strip">
+                    <strong id="indRevPreviewTitle">Unsaved decision preview</strong>
+                    <div id="indRevCalculatedTotals" class="review-preview-values"></div>
+                </div>
                 <div style="flex: 1; color: var(--muted); font-weight: 600; font-size: 13px;" id="indRevSaveMsg" role="status"></div>
-                <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Cancel</button>
+                <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Close</button>
                 <button type="submit" class="primary" id="indRevSaveBtn">Save Decisions & Finalize</button>
             </div>
         </form>

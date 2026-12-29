@@ -17,6 +17,14 @@ async function main() {
   assert.match(review, /No Deduction \(Waive\)/);
   assert.match(review, /Decide Later \(Hold\)/);
   assert.match(review, /Each action saves immediately/);
+  assert.match(html, /<details id="indRevHistoryDetails"/);
+  assert.match(html, /for="indRevGeneralReason">Reason \*<\/label>/);
+  assert.match(html, /for="indRevApprovedBy">Approved By \*<\/label>/);
+  assert.match(html, /onclick="closeIndividualReviewModal\(\)">Close<\/button>/);
+  assert.match(html, /id="indRevPreviewTitle">Unsaved decision preview/);
+  const css = fs.readFileSync(path.join(__dirname, '../src/renderer/styles/premium-theme.css'), 'utf8');
+  assert.match(css, /#individualReviewModal #indRevTransactions \{\s*display: grid;/);
+
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uniform-simplified-workflow-'));
   try {
     const db = await createDatabase(dir);
