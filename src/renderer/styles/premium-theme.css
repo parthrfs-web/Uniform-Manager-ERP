@@ -171,15 +171,6 @@ main {
   box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
   transition: border-color .16s ease, transform .16s ease, background .16s ease;
 }
-.stats article::after {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 42px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(167, 139, 250, .8));
-  content: "";
-}
 .stats article:hover, .mini-stats article:hover { transform: translateY(-2px); border-color: #3c4560; }
 .stats span, .mini-stats span { color: #8e9eb3; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
 .stats strong { margin-top: 10px; font-size: clamp(22px, 2vw, 28px); font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
