@@ -21,7 +21,8 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uniform-dashboard-test-'));
   try {
     const db = await createDatabase(dir);
-    assert.deepEqual(db.getState().dashboardReviewCaseCounts, { deducted: 0, waived: 0, held: 0 });
+    const initial = db.getState();
+    assert.deepEqual(initial.dashboardReviewCaseCounts, { deducted: 0, waived: 0, held: 0 });
     importRows(db, path.join(dir, 'fixture.xlsx'), [
       ['SYN-001', 'Synthetic One', 'Synthetic Parent', 'UNIT-A', 'Store', 'Apr 2026', 2, 3, 1],
       ['SYN-002', 'Synthetic Two', 'Synthetic Parent', 'UNIT-A', 'Store', 'Apr 2026', 1, 1, 2],
@@ -37,6 +38,17 @@ async function main() {
     const before = db.getState();
     assert.deepEqual(before.dashboardCounts, { excessEmployees: 2, units: 2 });
     assert.equal(before.reviewPendingCount, 8);
+
+    // Check the actual simplified dashboard HTML and detect attempts to render removed elements.
+    const html = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
+    const dashboardHtml = html.match(/<!-- Dashboard View -->([\s\S]*?)<!-- Import View -->/)[1];
+    const removedIds = ['dashTotalEmployees', 'dashDistRows', 'dashExcessEmployees', 'dashTotalReviews', 'dashTodayImports', 'dashMonthImports', 'dashUnits', 'dashInventoryItems', 'dashPolicies', 'dashboardDistributionChart', 'dashboardReviewChart', 'topUnitsExcess', 'topIssuedItems', 'topEmployeesRecovery', 'topCommonExcess'];
+    for (const id of removedIds) assert.ok(!dashboardHtml.includes('id="' + id + '"'), id + ' must not appear on Dashboard');
+    for (const id of ['dashActiveEmployees', 'dashPendingReviews', 'dashMissingRates', 'dashRecovered', 'dashDeductedCases', 'dashWaivedCases', 'dashHeldCases', 'lastImport']) {
+      assert.equal(dashboardHtml.split('id="' + id + '"').length, 2, id);
+    }
+    for (const label of ['Active Employees', 'Pending Approvals', 'Missing Rates', 'Total Salary Deduction', 'Approval Summary', 'Last Excel Import']) assert.ok(dashboardHtml.includes(label), label);
+    assert.doesNotMatch(dashboardHtml, /Operational overview|UNIFORM OPERATIONS|More dashboard statistics|Quick Actions|Distribution Activity/);
 
     // Exercise the actual renderer and navigation with a lightweight DOM mock.
     const nodes = new Map();
@@ -68,7 +80,7 @@ async function main() {
     const ctx = vm.createContext({
       window: { uniformManager: api, addEventListener() {} },
       document: {
-        getElementById: node,
+        getElementById: id => removedIds.includes(id) ? null : node(id),
         querySelectorAll: selector => selector === '.view' ? views : [],
         querySelector: selector => selector === '.view.active' ? views.find(el => el.classList.contains('active')) : null,
         addEventListener() {},
@@ -84,11 +96,27 @@ async function main() {
     const setState = value => { ctx.testState = value; run('state = testState'); };
     const expect = (id, value) => assert.equal(String(node(id).textContent), String(value), id);
     const tick = () => new Promise(resolve => setImmediate(resolve));
+    setState(initial);
+    run('renderDashboard()');
+    expect('dashActiveEmployees', 0);
+    expect('dashPendingReviews', 0);
+    expect('dashMissingRates', 0);
+    expect('dashRecovered', 'Rs. 0.00');
+    expect('lastImport', 'No workbook imported yet.');
+    assert.equal(node('dashFixRatesBtn').hidden, true);
+
+    setState({ ...before, missingDeductionRates: [{ item_name: 'Shoes 530', unit: 'UNIT-A' }] });
+    run('renderDashboard()');
+    expect('dashMissingRates', 1);
+    assert.equal(node('dashFixRatesBtn').hidden, false);
+
     setState(before);
     run('setView("dashboard")');
     await tick();
-    expect('dashExcessEmployees', 2);
-    expect('dashUnits', 2);
+    expect('dashActiveEmployees', 2);
+    expect('dashMissingRates', 0);
+    assert.equal(node('dashFixRatesBtn').hidden, true);
+    assert.match(node('lastImport').innerHTML, /fixture\.xlsx/);
     expect('dashPendingReviews', 8);
     expect('dashDeductedCases', 0);
     const approve = (row, deduct, waive = 0, hold = 0) => db.updateReview({
@@ -116,8 +144,8 @@ async function main() {
     expect('dashDeductedCases', 8);
     expect('dashRecovered', 'Rs. 1720.00');
     await tick();
-    expect('dashExcessEmployees', 2);
-    expect('dashUnits', 2);
+    expect('dashActiveEmployees', 2);
+    assert.deepEqual(after.dashboardCounts, { excessEmployees: 2, units: 2 });
     assert.equal(after.dashboardReviewQuantities.deducted_quantity, 13);
 
     // Correcting a previously deducted child updates the decision counts.
@@ -154,7 +182,13 @@ async function main() {
     mixed.recalculateReviews();
     const m = mixed.getReviewQueueStage2('SYN-003')[0];
     mixed.updateReview({ id: m.id, status: 'Completed', approved_by: 'Synthetic Test', reason: 'Mixed', quantity_decisions: { deduct: 1, waive: 1, hold: 1 } });
-    assert.deepEqual(mixed.getState().dashboardReviewCaseCounts, { deducted: 1, waived: 1, held: 1 });
+    const mixedState = mixed.getState();
+    assert.deepEqual(mixedState.dashboardReviewCaseCounts, { deducted: 1, waived: 1, held: 1 });
+    setState(mixedState);
+    run('renderDashboard()');
+    expect('dashDeductedCases', 1);
+    expect('dashWaivedCases', 1);
+    expect('dashHeldCases', 1);
 
     // Counts remain complete even when the displayed matrix is limited.
     const pagedDir = path.join(dir, 'paged');
@@ -169,7 +203,7 @@ async function main() {
     assert.equal(pagedState.uniformIssueMatrix.rows.length, 300);
     assert.equal(pagedState.uniformIssueMatrix.totalRows, 302);
     assert.deepEqual(pagedState.dashboardCounts, { excessEmployees: 301, units: 2 });
-    console.log('PASS: dashboard counts, navigation refresh, stale response protection, pending amount, mixed allocations, corrections, full dataset totals.');
+    console.log('PASS: simplified dashboard layout, empty and populated states, missing rate action, last import, navigation refresh, stale response protection, pending amount, mixed allocations, corrections, full dataset totals.');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

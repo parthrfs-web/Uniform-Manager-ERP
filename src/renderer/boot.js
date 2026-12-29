@@ -1,5 +1,5 @@
 const views = {
-  dashboard: ["Dashboard", "Import distribution data and review excess uniform cases."],
+  dashboard: ["Dashboard", ""],
   import: ["Import Excel", "Inspect workbook sheets before importing distribution data."],
   employees: ["Employees", "Search and review imported employee records."],
   employee_identity_reviews: ["Duplicate Employees", "Investigate potential duplicate employee identities from imports."],

@@ -1533,3 +1533,25 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 .database-location { margin-bottom: 16px; color: var(--muted); }
 .database-location summary { cursor: pointer; font-size: 13px; }
 .database-location #dbPath { overflow-wrap: anywhere; margin: 8px 0 0; font-size: 12px; }
+
+/* A compact dashboard for everyday office work. */
+#dashboard #dashboardStats { margin-bottom: 16px; }
+#dashboard #dashboardStats article { min-width: 0; }
+#dashboard #dashboardStats strong { margin-left: 0; overflow-wrap: anywhere; }
+#dashboard #dashboardStats #dashFixRatesBtn[hidden] { display: none; }
+#dashboard #dashboardStats #dashFixRatesBtn { align-self: start; padding: 5px 10px; }
+#dashboard .dashboard-approval-summary,
+#dashboard .dashboard-latest-import { padding: 20px; margin-bottom: 16px; min-height: 0; }
+#dashboard .dashboard-approval-summary h3,
+#dashboard .dashboard-latest-import h3 { margin: 0 0 14px; }
+#dashboard .dashboard-approval-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; gap: 12px; }
+#dashboard .dashboard-approval-stats article { min-width: 0; padding: 16px; }
+#dashboard .dashboard-approval-stats strong { font-size: 26px; }
+#dashboard .dashboard-latest-import #lastImport { font-size: 13px; }
+#dashboard .dashboard-latest-import #lastImport strong { font-size: 15px !important; overflow-wrap: anywhere; }
+#dashboard .dashboard-latest-import #lastImport p { margin: 6px 0 0; }
+@media (max-width: 600px) {
+  #dashboard .dashboard-approval-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
+#viewSubtitle:empty { display: none; }

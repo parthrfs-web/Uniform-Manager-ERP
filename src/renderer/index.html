@@ -69,7 +69,7 @@
       <header class="topbar">
         <div>
           <h2 id="viewTitle">Dashboard</h2>
-          <p id="viewSubtitle">Import employee master data and keep it locally on this PC.</p>
+          <p id="viewSubtitle"></p>
         </div>
         <div class="global-nav-search" id="globalNavSearch">
           <label class="sr-only" for="globalNavSearchInput">Search application pages</label>
@@ -90,122 +90,31 @@
 
         <svg class="dashboard-icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <symbol id="dash-icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.7 3.2-5.5 7.5-5.5s6.8 1.8 7.5 5.5"/></symbol>
-          <symbol id="dash-icon-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-3.4 2.5-5 6-5s5.5 1.6 6 5M16 5.5a3 3 0 0 1 0 5.8M17 15c2.2.5 3.5 2.1 4 5"/></symbol>
-          <symbol id="dash-icon-box" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/></symbol>
           <symbol id="dash-icon-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></symbol>
           <symbol id="dash-icon-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 10h8M8 14h8M8 18h5"/></symbol>
-          <symbol id="dash-icon-hold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8v8m4-8v8"/></symbol>
-          <symbol id="dash-icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16.5 9"/></symbol>
           <symbol id="dash-icon-rupee" viewBox="0 0 24 24"><path d="M5 4h14M5 8h14M7 4c5 0 7 1.5 7 4s-2 4-7 4h-2l9 8"/></symbol>
-          <symbol id="dash-icon-import" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/></symbol>
-          <symbol id="dash-icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2"/></symbol>
-          <symbol id="dash-icon-units" viewBox="0 0 24 24"><path d="M3 21V6l9-3 9 3v15M3 10h18M8 10v11m8-11v11M6 21h12"/></symbol>
-          <symbol id="dash-icon-item" viewBox="0 0 24 24"><path d="M4 8 12 3l8 5-8 5-8-5Z"/><path d="M4 8v9l8 4 8-4V8M12 13v8"/></symbol>
-          <symbol id="dash-icon-policy" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 12h8m-8 4h8"/></symbol>
-          <symbol id="dash-icon-trend" viewBox="0 0 24 24"><path d="M3 18 9 12l4 3 8-9M15 6h6v6"/></symbol>
-          <symbol id="dash-icon-chart" viewBox="0 0 24 24"><path d="M4 20V4m0 16h17M8 16v-4m5 4V7m5 9v-7"/></symbol>
         </svg>
-
-        <section class="dashboard-hero" aria-label="Uniform operations dashboard">
-          <div class="dashboard-intro">
-            <span class="eyebrow">UNIFORM OPERATIONS</span>
-            <h3>Operational overview</h3>
-            <p>Monitor workforce distribution, entitlement reviews, and payroll recovery from one place.</p>
-          </div>
-          <div class="dashboard-actions" aria-label="Quick actions">
-            <span class="dashboard-action-label">Start or review work</span>
-            <button class="secondary" onclick="setView('import')"><span aria-hidden="true">⇧</span> Import Excel</button>
-            <button class="secondary" onclick="setView('review')"><span aria-hidden="true">✓</span> Pending Approvals</button>
-          </div>
-        </section>
 
         <div class="stats dashboard-stats" id="dashboardStats">
           <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-user"/></svg></span><span>Active Employees</span></div><strong id="dashActiveEmployees">0</strong></article>
-          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-clipboard"/></svg></span><span>Pending Reviews</span></div><strong id="dashPendingReviews">0</strong></article>
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Missing Deduction Rates</span></div><strong id="dashMissingRates">0</strong><button type="button" class="secondary" onclick="setView('policies'); document.getElementById('missingRatesPanel').scrollIntoView({block:'start'})">Fix rates</button></article>
-          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Approved Recovery</span></div><strong id="dashRecovered">Rs. 0.00</strong></article>
+          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-clipboard"/></svg></span><span>Pending Approvals</span></div><strong id="dashPendingReviews">0</strong></article>
+          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Missing Rates</span></div><strong id="dashMissingRates">0</strong><button id="dashFixRatesBtn" type="button" class="secondary" hidden onclick="setView('policies'); document.getElementById('missingRatesPanel').scrollIntoView({block:'start'})">Fix rates</button></article>
+          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Total Salary Deduction</span></div><strong id="dashRecovered">Rs. 0.00</strong></article>
         </div>
-        <details class="panel workflow-details"><summary>More dashboard statistics</summary><div class="stats dashboard-stats">
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-hold"/></svg></span><span>Held Cases</span></div><strong id="dashHeldCases">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-people"/></svg></span><span>Total Employees</span></div><strong id="dashTotalEmployees">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-box"/></svg></span><span>Distribution Records</span></div><strong id="dashDistRows">0</strong></article>
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Employees with Excess</span></div><strong id="dashExcessEmployees">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-chart"/></svg></span><span>Total Reviews</span></div><strong id="dashTotalReviews">0</strong></article>
-          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-check"/></svg></span><span>Waived Cases</span></div><strong id="dashWaivedCases">0</strong></article>
-          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Deducted Cases</span></div><strong id="dashDeductedCases">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-import"/></svg></span><span>Today's Imports</span></div><strong id="dashTodayImports">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-calendar"/></svg></span><span>This Month's Imports</span></div><strong id="dashMonthImports">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-units"/></svg></span><span>Units / Clients</span></div><strong id="dashUnits">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-item"/></svg></span><span>Inventory Items</span></div><strong id="dashInventoryItems">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-policy"/></svg></span><span>Policies Configured</span></div><strong id="dashPolicies">0</strong></article>
-        </div></details>
 
-        <section class="dashboard-analytics" aria-label="Dashboard analytics">
-          <article class="panel dashboard-trend-panel">
-            <div class="section-heading"><div><span class="eyebrow">DISTRIBUTIONS</span><h3>Distribution Activity</h3><p>Issued quantity by recorded distribution month</p></div><span class="chart-period-label">12 latest active months</span></div>
-            <div id="dashboardDistributionChart" class="dashboard-chart" role="img" aria-label="Distribution activity chart"></div>
-          </article>
-          <article class="panel dashboard-review-panel">
-            <div class="section-heading"><div><span class="eyebrow">REVIEW OUTCOMES</span><h3>Review Quantity Breakdown</h3><p>Persisted quantities by decision</p></div></div>
-            <div id="dashboardReviewChart" class="dashboard-review-chart" role="img" aria-label="Review quantity breakdown"></div>
-          </article>
+        <section class="panel dashboard-approval-summary" aria-labelledby="dashboardApprovalHeading">
+          <h3 id="dashboardApprovalHeading">Approval Summary</h3>
+          <div class="stats dashboard-approval-stats">
+            <article><span>Deducted</span><strong class="text-red" id="dashDeductedCases">0</strong></article>
+            <article><span>Waived</span><strong class="text-green" id="dashWaivedCases">0</strong></article>
+            <article><span>On Hold</span><strong class="text-amber" id="dashHeldCases">0</strong></article>
+          </div>
         </section>
 
-        <div class="dashboard-lower-grid">
-          <aside class="dashboard-support-rail" aria-label="Recent data activity and quick actions">
-            <div class="panel dashboard-latest-import">
-              <div class="section-heading"><div><span class="eyebrow">DATA ACTIVITY</span><h3>Latest Import History</h3></div></div>
-              <div id="lastImport" class="empty">No workbook imported yet.</div>
-            </div>
-            <div class="panel dashboard-quick-actions">
-              <div class="section-heading"><div><span class="eyebrow">SHORTCUTS</span><h3>Quick Actions</h3></div></div>
-              <button class="dashboard-quick-action" type="button" onclick="setView('deductions')"><span class="quick-action-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span><strong>Salary Deductions</strong><small>View payroll deductions</small></span><b aria-hidden="true">›</b></button>
-              <button class="dashboard-quick-action" type="button" onclick="setView('analytics_monthly')"><span class="quick-action-icon"><svg><use href="#dash-icon-trend"/></svg></span><span><strong>Reports &amp; Analytics</strong><small>Explore operational reports</small></span><b aria-hidden="true">›</b></button>
-            </div>
-          </aside>
-
-        <div class="dashboard-overview-grid">
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Top 10 Units by Excess</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Unit</th><th>Excess Qty</th></tr></thead>
-                <tbody id="topUnitsExcess"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Most Issued Items</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Issued Qty</th></tr></thead>
-                <tbody id="topIssuedItems"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Top Employees by Recovery</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Employee</th><th>Recovered</th></tr></thead>
-                <tbody id="topEmployeesRecovery"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Most Common Excess Items</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Pending Excess Qty</th></tr></thead>
-                <tbody id="topCommonExcess"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        </div>
+        <section class="panel dashboard-latest-import" aria-labelledby="dashboardLastImportHeading">
+          <h3 id="dashboardLastImportHeading">Last Excel Import</h3>
+          <div id="lastImport" class="empty">No workbook imported yet.</div>
+        </section>
       </section>
 
       <!-- Import View -->
