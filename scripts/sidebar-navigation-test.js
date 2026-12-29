@@ -7,9 +7,9 @@ const renderer = path.join(__dirname, '../src/renderer');
 const html = fs.readFileSync(path.join(renderer, 'index.html'), 'utf8');
 const sidebar = html.match(/<aside class="sidebar">([\s\S]*?)<\/aside>/)[1];
 const expected = {
-  'Daily Work': ['dashboard', 'import', 'review', 'held_records', 'deductions'],
+  'Core': ['dashboard', 'import', 'review', 'held_records', 'deductions'],
   Reports: ['analytics_monthly', 'analytics_payroll_summary', 'analytics_detailed_report'],
-  'Manage Records': ['employees', 'employee_identity_reviews', 'issues', 'correction', 'correction_history'],
+  'Employee Records': ['employees', 'employee_identity_reviews', 'issues', 'correction', 'correction_history'],
   Settings: ['policies', 'reset'],
 };
 assert.doesNotMatch(sidebar, /dbPath|Local database|db-box/);
@@ -90,9 +90,9 @@ function search(query, expectedRoute, expectedGroup) {
 search('Detailed Report', 'analytics_detailed_report', 'Reports');
 groups[1].open = false;
 search('yearly report', 'analytics_monthly', 'Reports');
-search('Make Corrections', 'correction', 'Manage Records');
-search('Duplicate Employees', 'employee_identity_reviews', 'Manage Records');
+search('Make Corrections', 'correction', 'Employee Records');
+search('Duplicate Employees', 'employee_identity_reviews', 'Employee Records');
 search('Data Management', 'reset', 'Settings');
-search('On Hold', 'held_records', 'Daily Work');
+search('On Hold', 'held_records', 'Core');
 assert.equal(nodes.get('viewTitle').textContent, 'On Hold');
 console.log('PASS: all 15 destinations, four collapsible groups, support-only database location, active-route expansion, search and uniform report aliases.');
