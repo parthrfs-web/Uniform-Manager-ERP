@@ -251,7 +251,7 @@
           <div class="panel flush">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Distribution Period</th><th>Pending Items</th><th>Total Pending Amount</th></tr></thead>
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Distribution Period</th><th>Pending Reviews</th><th>Potential Deduction</th><th>Action</th></tr></thead>
                 <tbody id="reviewStage1Rows"></tbody>
               </table>
             </div>
@@ -279,7 +279,7 @@
                 <article><span>Pending Reviews</span><strong id="stg2Count">-</strong></article>
                 <article><span>Potential Deduction</span><strong id="stg2Amount">-</strong></article>
               </div>
-              <p id="stg2RateNote" class="review-estimate-note" role="status" hidden></p>
+              <div id="stg2RateNote" class="review-notice review-notice--warning" role="status" hidden><strong class="review-notice-title"><span aria-hidden="true">!</span> Incomplete deduction estimate</strong><div id="stg2RateNoteText"></div></div>
             </div>
 
             <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
@@ -291,7 +291,7 @@
               <div class="mini-stats approval-overview-stats">
                 <article><span>Pending Reviews</span><strong id="sumCountPending" class="text-amber">0</strong></article>
                 <article><span>Completed Reviews</span><strong id="sumCountCompleted" class="text-green">0</strong></article>
-                <article><span>Potential Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong><small id="sumPendingRateNote" class="muted" hidden>Configured rates only</small></article>
+                <article><span>Potential Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong><small id="sumPendingRateNote" class="review-partial-label" hidden>Partial estimate · configured rates only</small></article>
                 <article><span>Approved Deduction</span><strong id="sumAmtTotal" class="text-green">₹0.00</strong></article>
               </div>
               <details class="approval-more-details">

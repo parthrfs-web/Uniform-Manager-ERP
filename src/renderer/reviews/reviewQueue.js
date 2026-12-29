@@ -46,17 +46,24 @@ function renderReviewStage1Rows(summaryList) {
   });
 
   document.getElementById("reviewStage1Rows").innerHTML = filtered.map(emp => {
+    const missingRateCount = Number(emp.missing_rate_count || 0);
     return `
       <tr class="clickable" data-review-stage1-emp="${escapeHtml(emp.employee_code)}">
-        <td>${text(emp.employee_code)}</td>
-        <td>${text(emp.authoritative_employee_name || emp.employee_name)}</td>
-        <td>${text(emp.current_unit)}</td>
-        <td>${text(emp.payroll_month)}</td>
-        <td>${text(emp.pending_item_count)}</td>
-        <td>₹${Number(emp.estimated_deduction || 0).toFixed(2)}${emp.missing_rate_count ? ` <small class="text-amber">(${Number(emp.missing_rate_count)} missing/zero rates)</small>` : ""}</td>
+        <td>${escapeHtml(text(emp.employee_code))}</td>
+        <td>${escapeHtml(text(emp.authoritative_employee_name || emp.employee_name))}</td>
+        <td>${escapeHtml(text(emp.current_unit))}</td>
+        <td>${escapeHtml(text(emp.payroll_month))}</td>
+        <td>${escapeHtml(text(emp.pending_item_count))}</td>
+        <td>
+          <div class="review-queue-estimate">
+            <strong>₹${Number(emp.estimated_deduction || 0).toFixed(2)}</strong>
+            ${missingRateCount > 0 ? `<span class="review-status-label review-status-label--error"><span aria-hidden="true">!</span> ${missingRateCount} missing or zero rate${missingRateCount === 1 ? '' : 's'}</span><small class="review-partial-label">Partial estimate</small>` : ""}
+          </div>
+        </td>
+        <td><button type="button" class="primary review-queue-action" aria-label="Review employee ${escapeHtml(emp.employee_code)}">Review</button></td>
       </tr>
     `;
-  }).join("") || `<tr><td colspan="6" class="empty">No pending reviews.</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="empty">No pending reviews.</td></tr>`;
 }
 
 // ---------------------------------------------------------
@@ -418,7 +425,7 @@ window.openItemReviewModal = function(...reviewIds) {
         const deductionRate = reviewDeductionRate(review);
         const deductionPreview = deductionRate === null ? '' : ` · Deduct all: ₹${(remainingQty * deductionRate).toFixed(2)}`;
         const rateDetails = deductionRate === null
-            ? `<div class="review-rate-warning"><strong>Deduction Rate not configured</strong><div>${escapeHtml(missingReviewRateMessage(review))}</div>
+            ? `<div class="review-rate-warning review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Deduction Rate not configured</strong><div>${escapeHtml(missingReviewRateMessage(review))}</div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-top:10px;">
                     <label>Deduction Rate (₹)<input id="group_rate_${review.id}" type="number" min="0.01" step="0.01" style="display:block; width:140px;" placeholder="Enter rate"></label>
                     ${review.live_rate == null ? `<label>New unit allowed quantity<input id="group_policy_qty_${review.id}" type="number" min="0" step="1" style="display:block; width:140px;" placeholder="Enter qty"></label>` : ''}
@@ -426,7 +433,7 @@ window.openItemReviewModal = function(...reviewIds) {
                 </div>
                 <small>Applies to this item and unit for all employees. Annual limits and Actual Price are unchanged. Saving refreshes the review and clears unsaved allocations; it does not deduct anything.</small>
             </div>`
-            : `<div class="review-rate-details">Deduction Rate: <strong>₹${deductionRate.toFixed(2)}</strong> per item${deductionPreview}</div>`;
+            : `<div class="review-rate-details review-notice review-notice--success">Deduction Rate: <strong>₹${deductionRate.toFixed(2)}</strong> per item${deductionPreview}</div>`;
 
         const quickActions = remainingQty === 1
             ? `<button type="button" class="secondary" onclick="saveItemReviewDecision(${review.id}, 'Deduct')">Deduct${deductionRate === null ? "" : " ₹" + (remainingQty * deductionRate).toFixed(2)}</button>
@@ -932,8 +939,8 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
     ).length);
     const rateNote = document.getElementById("stg2RateNote");
     rateNote.hidden = missingRateCount === 0;
-    rateNote.textContent = missingRateCount
-      ? `Potential deduction excludes ${missingRateCount} pending review${missingRateCount === 1 ? '' : 's'} with missing or zero deduction rates.`
+    document.getElementById("stg2RateNoteText").textContent = missingRateCount
+      ? `₹${amounts.Pending.toFixed(2)} includes configured rates only. This estimate excludes ${missingRateCount} pending review${missingRateCount === 1 ? '' : 's'} with missing or zero deduction rates.`
       : "";
     document.getElementById("sumPendingRateNote").hidden = missingRateCount === 0;
 
@@ -990,6 +997,7 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
       
       const pendingReviewRows = row.reviewRows.filter((review) => Math.max(0, Number(review.remaining_qty ?? review.excess_qty ?? 0)) > 0);
       const pendingReviewCount = pendingReviewRows.length;
+      const missingItemRateCount = pendingReviewRows.filter(review => reviewDeductionRate(review) === null).length;
       const heldRows = row.reviewRows.filter((review) => Number(review.sum_hold || 0) > 0 && (review.child_items || []).some((child) => Number(child.held_quantity || 0) > 0));
       const reviewIds = pendingReviewRows.map((review) => review.id).join(', ');
       const actionsHtml = pendingReviewCount
@@ -1016,7 +1024,9 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
             <div><small>Allowed</small><strong>${row.allowed_qty !== null ? Number(row.allowed_qty) : 'No Policy'}</strong></div>
             <div><small>Extra</small><strong class="text-amber">${Number(row.excess_qty || 0)}</strong></div>
           </div>
-          ${pendingReviewRows.some(review => reviewDeductionRate(review) === null) ? `<div class="review-estimate-note">Deduction rate missing or zero. Open Review to configure it.</div>` : ""}
+          ${missingItemRateCount > 0
+            ? `<div class="review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Deduction rate missing or zero</strong><div>Rate needed for ${missingItemRateCount} of ${pendingReviewCount} pending review${pendingReviewCount === 1 ? '' : 's'}. Open Review to configure it. Waive or Hold is still available.</div></div>`
+            : pendingReviewCount > 0 ? `<div class="review-status-label review-status-label--success"><span aria-hidden="true">✓</span> Rates configured</div>` : ""}
           ${hasDecisions || amount !== 0 ? `
             <div class="approval-item-decisions">
               ${initialDeductQty > 0 ? `<span>Deducted: <strong class="text-red">${initialDeductQty}</strong></span>` : ""}
