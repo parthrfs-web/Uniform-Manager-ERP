@@ -1583,7 +1583,11 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 .review-queue-action:focus-visible { outline: 2px solid #f5d76e; outline-offset: 3px; }
 .approval-item-decisions { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--muted); }
 .approval-item-actions { margin-top: auto; padding-top: 6px; }
-.approval-overview { margin-top: 20px; padding: 18px; }
+.approval-overview { margin-top: 0; padding: 18px; }
+.approval-employee-heading { margin-bottom: 16px; }
+.approval-employee-heading h3 { margin: 0 0 5px; font-size: 20px; overflow-wrap: anywhere; }
+.approval-employee-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.approval-employee-meta strong { color: var(--ink); font-weight: 600; }
 .approval-overview h3 { margin: 0 0 14px; }
 .approval-overview-stats { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
 .approval-overview-stats strong { overflow-wrap: anywhere; }
@@ -1672,10 +1676,17 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal .review-unit-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 #individualReviewModal .review-unit-section-heading .review-unit-section-title { margin: 0; }
 #individualReviewModal #indRevPendingCount { font-size: 12px; }
+#individualReviewModal .review-rate-warning { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #individualReviewModal .review-rate-warning .review-notice-title { margin: 0; }
+#individualReviewModal .review-rate-toggle { flex: 0 0 auto; padding: 7px 12px; min-height: 32px; }
+#individualReviewModal .review-remarks-details { color: var(--muted); font-size: 12px; }
+#individualReviewModal .review-remarks-details summary { cursor: pointer; width: fit-content; }
+#individualReviewModal .review-remarks-details[open] .review-remarks-field { margin-top: 6px; }
+#individualReviewModal .review-unit-scope { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
 #individualReviewModal .review-rate-setup { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; color: var(--muted); }
 #individualReviewModal .review-rate-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #individualReviewModal .review-rate-setup[hidden],
+#individualReviewModal .review-history-link[hidden],
 #individualReviewModal .review-rate-toggle[hidden],
 #individualReviewModal #indRevPreviewStrip[hidden],
 #individualReviewModal #indRevPendingCount[hidden] { display: none; }

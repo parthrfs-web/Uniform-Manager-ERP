@@ -21,6 +21,9 @@ async function main() {
             ['TEST002', 'Synthetic Other', 'Synthetic Parent', 'NO-RATE-B', 'Store', 'Apr 2026', 1],
             ['TEST003', 'Synthetic Split', 'Synthetic Parent', 'SPLIT', 'Store', 'Apr 2026', 3],
             ['TEST004', 'Synthetic Refresh', 'Synthetic Parent', 'AMNS-PORT', 'Store', 'Apr 2026', 1],
+            ['TEST005', 'Synthetic Multi-Year', 'Synthetic Parent', 'OLD-UNIT', 'Store', 'Apr 2025', 1],
+            ['TEST005', 'Synthetic Multi-Year', 'Synthetic Parent', 'OLD-UNIT', 'Store', 'May 2025', 1],
+            ['TEST005', 'Synthetic Multi-Year', 'Synthetic Parent', 'OLD-UNIT', 'Store', 'Apr 2026', 1],
         ]), 'DISTRIBUTION');
         const fixture = path.join(dir, 'fixture.xlsx');
         XLSX.writeFile(book, fixture);
@@ -111,8 +114,8 @@ async function main() {
         const initialCards = node('reviewStage2Cards').innerHTML;
         assert.match(initialCards, /2 pending/);
         assert.match(initialCards, /review-notice--error[^>]*>.*Deduction rate missing or zero/);
-        assert.match(initialCards, /Rate needed for 2 of 2 pending reviews/);
-        assert.match(initialCards, /Waive or Hold is still available/);
+        assert.match(initialCards, /2 of 2 pending reviews need a rate/);
+        assert.match(initialCards, /Open Review to set rates/);
         assert.doesNotMatch(initialCards, /Rates configured/);
         run('renderReviewStage1Rows([emp])');
         assert.match(node('reviewStage1Rows').innerHTML, /review-status-label--error/);
@@ -125,7 +128,6 @@ async function main() {
         assert.doesNotMatch(initialCards, /Employee:|Recovery:|Pending Reviews:/);
         assert.equal(node('stg2RateNote').hidden, false);
         assert.match(node('stg2RateNoteText').textContent, /₹0\.00 includes configured rates only.*excludes 2 pending reviews/);
-        assert.equal(node('sumPendingRateNote').hidden, false);
         assert.equal(node('sumAmtPending').textContent, '₹0.00');
         let amns = rows.find(r => r.unit === 'AMNS-PORT');
         let lt = rows.find(r => r.unit === 'L&T');
@@ -133,6 +135,10 @@ async function main() {
         const quickButton = (row, action) => reviewMarkup().match(new RegExp('<button[^>]*onclick="saveItemReviewDecision\\(' + row.id + ", '" + action + "'\\)" + '"[^>]*>'))?.[0];
         assert.match(reviewMarkup(), /review-notice--error[^>]*>.*Rate missing/);
         assert.match(reviewMarkup(), /class="review-rate-setup" hidden/);
+        assert.match(reviewMarkup(), /Rate missing<\/strong>\s*<button[^>]*>Set Rate<\/button><\/div>/);
+        assert.match(reviewMarkup(), /<details class="review-remarks-details"><summary>Add remarks \(optional\)<\/summary>/);
+        assert.match(reviewMarkup(), />No Deduction \(Waive\)<\/button>/);
+        assert.match(reviewMarkup(), />Decide Later \(Hold\)<\/button>/);
         assert.match(reviewMarkup(), /aria-expanded="false" aria-controls="group_rate_setup_/);
         assert.equal(node('indRevPendingCount').textContent, '2 items pending');
         assert.equal(node('indRevPreviewStrip').hidden, true);
@@ -144,7 +150,7 @@ async function main() {
             assert.doesNotMatch(quickButton(row, 'Hold'), /disabled/);
             assert.ok(reviewMarkup().indexOf('id="group_remarks_' + row.id + '"') < reviewMarkup().indexOf('id="group_quick_' + row.id + '"'), 'remarks must precede immediate actions');
         }
-        assert.doesNotMatch(reviewMarkup(), /<details|Distribution details|Original Excess|Assigned Excess/);
+        assert.doesNotMatch(reviewMarkup(), /Distribution details|Original Excess|Assigned Excess/);
         const auditMarkup = () => node('indRevAllocationDetails').innerHTML;
         assert.equal(node('indRevAllocationDetails').hidden, false);
         assert.match(auditMarkup(), /Review Allocation Details/);
@@ -209,7 +215,7 @@ async function main() {
         assert.match(quickButton(lt, 'Deduct'), / disabled /);
         assert.match(reviewMarkup(), /₹300\.00 × 1 = <strong>₹300\.00<\/strong>/);
         assert.match(node('stg2RateNoteText').textContent, /₹300\.00 includes configured rates only.*excludes 1 pending review with/);
-        assert.match(node('reviewStage2Cards').innerHTML, /Rate needed for 1 of 2 pending reviews/);
+        assert.match(node('reviewStage2Cards').innerHTML, /1 of 2 pending reviews need a rate/);
         assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Rates configured/);
         assert.equal(node('indRevGeneralReason').value, 'Synthetic approval');
         assert.equal(node('indRevApprovedBy').value, 'Test Admin');
@@ -224,7 +230,6 @@ async function main() {
         assert.equal(recoveries('TEST001').length, 0);
         rows = await open('TEST001');
         assert.equal(node('stg2RateNote').hidden, true);
-        assert.equal(node('sumPendingRateNote').hidden, true);
         assert.equal(node('sumAmtPending').textContent, '₹600.00');
         assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Deduction rate missing or zero/);
         assert.match(node('reviewStage2Cards').innerHTML, /review-status-label--success[^>]*>.*Rates configured/);
@@ -277,6 +282,11 @@ async function main() {
         assert.equal(node('indRevPreviewStrip').hidden, true);
         assert.equal(node('indRevAllocationDetails').hidden, true);
         assert.equal(auditMarkup(), '', 'finished session must clear the active allocation audit');
+        assert.equal(node('indRevHistoryRows').innerHTML, '');
+        assert.equal(node('indRevHistoryBtn').hidden, true);
+        ctx.window.openReviewHistory();
+        assert.equal(node('reviewHistoryDialog').open, false);
+
         assert.equal(recoveries('TEST001').length, 2);
         assert.equal(recoveries('TEST001').reduce((sum, row) => sum + row.amount, 0), 600);
         assert.equal(node('indRevError').hidden, true);
@@ -345,6 +355,26 @@ async function main() {
         ctx.window.closeIndividualReviewModal();
         assert.equal(modalOpen(), false);
         // Closing starts an async summary refresh.
+        await new Promise(resolve => setImmediate(resolve));
+        // The current posting is read from the employee master; pending periods
+        // come from undecided distribution children, including grouped issues.
+        db.upsertAnnualPolicy({ item_name: 'Shoes 530', financial_year: 2025, allowed_quantity: 0 });
+        setRate('OLD-UNIT', 10);
+        db.recalculateReviews();
+        db.updateEmployee({ employee_code: 'TEST005', employee_name: 'Synthetic Multi-Year', unit: 'NEW-UNIT' });
+        const multiSummary = db.getReviewQueueStage1().find(row => row.employee_code === 'TEST005');
+        assert.equal(multiSummary.current_unit, 'NEW-UNIT');
+        assert.equal(multiSummary.payroll_month, 'Multiple periods');
+        assert.equal(multiSummary.estimated_deduction, 30);
+        const multiRows = await open('TEST005');
+        assert.equal(multiRows.length, 2);
+        assert.match(reviewMarkup(), /FY 2025–26/);
+        assert.match(reviewMarkup(), /FY 2026–27/);
+        assert.equal(node('indRevHistoryBtn').hidden, false);
+        await approve(multiRows.find(row => row.financial_year === 2026), 'Waive');
+        assert.equal(db.getReviewQueueStage1().find(row => row.employee_code === 'TEST005').payroll_month, 'Multiple periods', 'two pending months in a single FY group must not be mislabeled as one month');
+        assert.equal(recoveries('TEST005').length, 0);
+        ctx.window.closeIndividualReviewModal();
         await new Promise(resolve => setImmediate(resolve));
         ctx.auditFixture = [{ unit: '<Unit>', item_name: 'Test Item', issued_qty: 9, allowed_qty: 2, excess_qty: 7, sum_deduct: 2, sum_waive: 1, sum_hold: 1, child_items: [
             { uniform_issue_id: 1, issued_quantity: 7, entitlement_consumed: 2, issue_excess_quantity: 5, quantity: 3, deducted_quantity: 2, waived_quantity: 1, held_quantity: 0, remaining_quantity: 0 },

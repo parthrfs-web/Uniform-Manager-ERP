@@ -251,7 +251,7 @@
           <div class="panel flush">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Distribution Period</th><th>Pending Reviews</th><th>Potential Deduction</th><th>Action</th></tr></thead>
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Review Period</th><th>Pending Reviews</th><th>Potential Deduction</th><th>Action</th></tr></thead>
                 <tbody id="reviewStage1Rows"></tbody>
               </table>
             </div>
@@ -270,36 +270,31 @@
           </div>
 
           <div id="reviewStage2Content">
-            <div class="panel">
-              <div class="mini-stats" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px;">
-                <article><span>Employee Code</span><strong id="stg2Code">-</strong></article>
-                <article><span>Employee Name</span><strong id="stg2Name">-</strong></article>
-                <article><span>Current Unit</span><strong id="stg2Unit">-</strong></article>
-                <article><span>Distribution Period</span><strong id="stg2Month">-</strong></article>
-                <article><span>Pending Reviews</span><strong id="stg2Count">-</strong></article>
-                <article><span>Potential Deduction</span><strong id="stg2Amount">-</strong></article>
-              </div>
-              <div id="stg2RateNote" class="review-notice review-notice--warning" role="status" hidden><strong class="review-notice-title"><span aria-hidden="true">!</span> Incomplete deduction estimate</strong><div id="stg2RateNoteText"></div></div>
-            </div>
-
-            <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
-            <div id="reviewStage2Cards" style="display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));">
-            </div>
-
             <section class="panel approval-overview" aria-labelledby="approvalOverviewTitle">
-              <h3 id="approvalOverviewTitle">Approval Summary</h3>
+              <div class="approval-employee-heading">
+                <div>
+                  <h3 id="stg2Name">-</h3>
+                  <div class="approval-employee-meta"><span id="stg2Code">-</span><span>Current Unit: <strong id="stg2Unit">-</strong></span><span>Review Period: <strong id="stg2Month">-</strong></span></div>
+                </div>
+              </div>
+              <h4 id="approvalOverviewTitle" class="sr-only">Approval Summary</h4>
               <div class="mini-stats approval-overview-stats">
                 <article><span>Pending Reviews</span><strong id="sumCountPending" class="text-amber">0</strong></article>
                 <article><span>Completed Reviews</span><strong id="sumCountCompleted" class="text-green">0</strong></article>
-                <article><span>Potential Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong><small id="sumPendingRateNote" class="review-partial-label" hidden>Partial estimate · configured rates only</small></article>
+                <article><span>Estimated Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong></article>
                 <article><span>Approved Deduction</span><strong id="sumAmtTotal" class="text-green">₹0.00</strong></article>
               </div>
+              <div id="stg2RateNote" class="review-notice review-notice--warning" role="status" hidden><strong class="review-notice-title"><span aria-hidden="true">!</span> Incomplete deduction estimate</strong><div id="stg2RateNoteText"></div></div>
               <details class="approval-more-details">
                 <summary>More review details</summary>
                 <div class="stat-row"><span>Held Reviews</span><strong id="sumCountHeld">0</strong></div>
                 <div class="stat-row"><span>Deduction from Completed Reviews</span><strong id="sumAmtCompleted">₹0.00</strong></div>
               </details>
             </section>
+
+            <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
+            <div id="reviewStage2Cards" style="display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));">
+            </div>
           </div>
         </div>
       </section>

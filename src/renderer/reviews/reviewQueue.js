@@ -170,6 +170,7 @@ window.openIndividualReviewModal = function(reviewId) {
     document.getElementById("indRevPreviewStrip").hidden = false;
     document.getElementById("indRevPendingCount").hidden = true;
     window.closeReviewHistory();
+    document.getElementById("indRevHistoryBtn").hidden = false;
     document.getElementById("indRevHistoryTitle").textContent = "Distribution History";
     renderReviewAllocationHistory([]);
     // Section 2: Past Two Year History
@@ -303,7 +304,7 @@ window.updateIndividualReviewSummary = function(reviewId) {
 };
 
 window.openReviewHistory = function() {
-    if (reviewDecisionSaving || !document.getElementById("individualReviewModal").classList.contains("show")) return;
+    if (reviewDecisionSaving || reviewSessionNeedsRefresh || document.getElementById("indRevHistoryBtn").hidden || !document.getElementById("individualReviewModal").classList.contains("show")) return;
     const dialog = document.getElementById("reviewHistoryDialog");
     if (dialog.open) return;
     document.getElementById("indRevHistorySubtitle").textContent = document.getElementById("indRevSubtitle").textContent;
@@ -337,9 +338,9 @@ async function refreshReviewEmployeeSummary() {
     try {
         summaryCache = await window.uniformManager.getReviewQueueStage1();
         const refreshed = summaryCache.find((employee) => String(employee.employee_code) === String(employeeCode));
-        currentEmpData = refreshed || { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
-        document.getElementById("stg2Count").textContent = text(currentEmpData.pending_item_count || 0);
-        document.getElementById("stg2Amount").textContent = `₹${Number(currentEmpData.estimated_deduction || 0).toFixed(2)}`;
+        currentEmpData = refreshed || { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0, payroll_month: "No pending reviews" };
+        document.getElementById("sumCountPending").textContent = text(currentEmpData.pending_item_count || 0);
+        document.getElementById("sumAmtPending").textContent = `₹${Number(currentEmpData.estimated_deduction || 0).toFixed(2)}`;
         await loadReviewStage2(currentEmpData);
     } catch (error) {
         showImportError(error.message || "Failed to refresh the review summary.");
@@ -427,6 +428,7 @@ window.openItemReviewModal = function(...reviewIds) {
     pendingCountEl.textContent = `${pendingCount} item${pendingCount === 1 ? '' : 's'} pending`;
     pendingCountEl.hidden = false;
     window.closeReviewHistory();
+    document.getElementById("indRevHistoryBtn").hidden = false;
     document.getElementById("indRevSummary").innerHTML = `
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Total Issued</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${issuedQty}</strong></article>
         <article style="background: var(--panel); padding: 14px; border: 1px solid var(--line); border-radius: 6px;"><span style="color: var(--muted); font-size: 12px;">Allowed</span><strong style="display: block; font-size: 20px; margin-top: 4px;">${allowedQty}</strong></article>
@@ -457,9 +459,21 @@ window.openItemReviewModal = function(...reviewIds) {
     renderReviewAllocationHistory(reviews, target);
 
     const mixedItems = new Set(reviews.map(review => String(review.item_name || '').trim().toLowerCase())).size > 1;
+    const multipleYears = new Set(reviews.map(review => review.financial_year ?? 'unknown')).size > 1;
+    const unitCounts = new Map();
+    reviews.forEach(review => {
+        const key = String(review.unit || '').trim().toLowerCase();
+        unitCounts.set(key, (unitCounts.get(key) || 0) + 1);
+    });
     document.getElementById("indRevTransactions").innerHTML = reviews.map((review) => {
         const unitName = review.unit || 'Unknown Unit';
         const itemName = review.item_name || 'Item';
+        const repeatedUnit = unitCounts.get(String(review.unit || '').trim().toLowerCase()) > 1;
+        const year = Number(review.financial_year);
+        const scopeLabel = multipleYears || repeatedUnit
+            ? (review.financial_year != null && Number.isInteger(year) ? `FY ${year}–${String(year + 1).slice(-2)}` : 'FY not recorded')
+                + (repeatedUnit ? ` · ${reviewDistributionPeriod(review)}` : '')
+            : '';
         const excess = Number(review.excess_qty || 0);
         const previouslyDeducted = Number(review.sum_deduct || 0);
         const previouslyWaived = Number(review.sum_waive || 0);
@@ -470,8 +484,8 @@ window.openItemReviewModal = function(...reviewIds) {
         const deductionRate = reviewDeductionRate(review);
         const deductionPreview = deductionRate === null ? '' : `<div class="review-rate-calculation">₹${deductionRate.toFixed(2)} × ${remainingQty} = <strong>₹${(remainingQty * deductionRate).toFixed(2)}</strong></div>`;
         const rateDetails = deductionRate === null
-            ? `<div class="review-rate-warning review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Rate missing</strong></div>
-                <button type="button" class="primary review-rate-toggle" id="group_rate_toggle_${review.id}" aria-expanded="false" aria-controls="group_rate_setup_${review.id}" onclick="toggleReviewRateSetup(${review.id}, true)">Set Deduction Rate</button>
+            ? `<div class="review-rate-warning review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Rate missing</strong>
+                <button type="button" class="primary review-rate-toggle" id="group_rate_toggle_${review.id}" aria-expanded="false" aria-controls="group_rate_setup_${review.id}" onclick="toggleReviewRateSetup(${review.id}, true)">Set Rate</button></div>
                 <section id="group_rate_setup_${review.id}" class="review-rate-setup" hidden>
                     <div class="review-rate-form">
                         <label>Rate per item (₹)<input id="group_rate_${review.id}" type="number" min="0.01" step="0.01" placeholder="Enter rate"></label>
@@ -488,14 +502,14 @@ window.openItemReviewModal = function(...reviewIds) {
 
         const all = remainingQty === 1 ? '' : ' All';
         const quickActions = `<button type="button" class="secondary review-decision-action review-action-deduct" onclick="saveItemReviewDecision(${review.id}, 'Deduct')" ${deductionRate === null ? 'disabled title="Set a deduction rate first"' : ''}>Deduct${all}${deductionRate === null ? ' (rate needed)' : ' ₹' + (remainingQty * deductionRate).toFixed(2)}</button>
-               <button type="button" class="secondary review-decision-action review-action-waive" onclick="saveItemReviewDecision(${review.id}, 'Waive')" title="No Deduction (Waive)">Waive${all}</button>
-               <button type="button" class="secondary review-decision-action review-action-hold" onclick="saveItemReviewDecision(${review.id}, 'Hold')" title="Decide Later (Hold)">Hold${all}</button>
+               <button type="button" class="secondary review-decision-action review-action-waive" onclick="saveItemReviewDecision(${review.id}, 'Waive')" title="No Deduction (Waive)">No Deduction (Waive)${all}</button>
+               <button type="button" class="secondary review-decision-action review-action-hold" onclick="saveItemReviewDecision(${review.id}, 'Hold')" title="Decide Later (Hold)">Decide Later (Hold)${all}</button>
                ${remainingQty > 1 ? `<button type="button" class="secondary" onclick="toggleReviewSplit(${review.id}, true)">Split Quantities</button>` : ''}`;
 
         return `
             <article class="panel flush review-unit-card">
                 <div class="review-unit-header">
-                    <div><strong>${escapeHtml(unitName)}${mixedItems ? ' — ' + escapeHtml(itemName) : ''}</strong>${target || wasHeld ? '<small class="review-held-label">Previously Held — Review Required</small>' : ''}</div>
+                    <div><strong>${escapeHtml(unitName)}${mixedItems ? ' — ' + escapeHtml(itemName) : ''}</strong>${scopeLabel ? `<small class="review-unit-scope">${escapeHtml(scopeLabel)}</small>` : ''}${target || wasHeld ? '<small class="review-held-label">Previously Held — Review Required</small>' : ''}</div>
                     <span class="review-unit-pending">To decide: <strong id="group_remaining_${review.id}">${remainingQty}</strong></span>
                 </div>
                 <div class="review-unit-body">
@@ -505,7 +519,7 @@ window.openItemReviewModal = function(...reviewIds) {
                         ${previouslyHeld ? `<span>Previously held: <strong class="text-blue">${previouslyHeld}</strong></span>` : ''}
                     </div>` : ''}
                     ${remainingQty > 0 ? rateDetails : ''}
-                    ${remainingQty > 0 ? `<label class="review-remarks-field">Optional remarks<input type="text" id="group_remarks_${review.id}" placeholder="Add a note before choosing a decision"></label>` : ''}
+                    ${remainingQty > 0 ? `<details class="review-remarks-details"><summary>Add remarks (optional)</summary><label class="review-remarks-field"><span>Remarks</span><input type="text" id="group_remarks_${review.id}" placeholder="Add a note before choosing a decision"></label></details>` : ''}
                     ${remainingQty > 0 ? `<div id="group_quick_${review.id}" class="review-quick-actions">${quickActions}</div>` : '<div>All excess quantity has been processed.</div>'}
                     <div id="group_split_${review.id}" style="display:none;">
                     <div class="review-split-inputs">
@@ -575,6 +589,15 @@ window.updateGroupedReviewSummary = function() {
     if (reviews.length) document.getElementById("indRevSaveMsg").textContent = "Each action saves immediately. Unsaved choices on other cards are cleared.";
 };
 
+function clearCompletedReviewHistory() {
+    window.closeReviewHistory();
+    document.getElementById("indRevHistoryBtn").hidden = true;
+    document.getElementById("indRevHistoryRows").innerHTML = '';
+    document.getElementById("indRevHistoryTitle").textContent = 'Distribution History';
+    document.getElementById("indRevHistorySubtitle").textContent = '';
+    renderReviewAllocationHistory([]);
+}
+
 function renderReviewSession() {
     const ids = pendingReviewDecision?.reviewIds || [];
     const pending = (currentStage2Items || []).filter((review) => ids.includes(String(review.id)) && Number(review.remaining_qty ?? review.excess_qty ?? 0) > 0);
@@ -588,7 +611,7 @@ function renderReviewSession() {
     document.getElementById("indRevSubtitle").textContent = `${employee.employee_code || ''} - ${employee.employee_name || ''} | Review session`;
     document.getElementById("indRevSummary").innerHTML = '<article style="background:var(--panel);padding:14px;border:1px solid var(--line);border-radius:6px;"><span style="color:var(--muted);font-size:12px;">Session Status</span><strong class="text-green" style="display:block;font-size:20px;margin-top:4px;">Completed</strong></article>';
     document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">All reviews completed. You can close this window when ready.</div>';
-    renderReviewAllocationHistory([]);
+    clearCompletedReviewHistory();
     document.getElementById("indRevPreviewTitle").textContent = "Review status";
     document.getElementById("indRevPreviewStrip").hidden = true;
     document.getElementById("indRevPendingCount").hidden = true;
@@ -763,7 +786,7 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
             reviewNowTarget = { ...target, completed: true };
             pendingReviewDecision = { reviews: [], reviewIds: sessionIds, target: reviewNowTarget };
             document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">The selected held quantity has been processed. Close this window when ready.</div>';
-            renderReviewAllocationHistory([]);
+            clearCompletedReviewHistory();
             document.getElementById("indRevPreviewTitle").textContent = "Review status";
             document.getElementById("indRevPreviewStrip").hidden = true;
             document.getElementById("indRevPendingCount").hidden = true;
@@ -793,7 +816,7 @@ window.openHeldQuantityReview = async function({ reviewId, itemId, quantity, emp
         const review = rows.find((item) => String(item.id) === String(reviewId));
         const child = review?.child_items?.find((item) => String(item.id) === String(itemId));
         if (!review || !child || Number(child.held_quantity || 0) < Number(quantity)) throw new Error('Held quantity changed. Refresh Held Records and try again.');
-        const emp = summary || { employee_code: review.employee_code, employee_name: review.employee_name, current_unit: review.unit, payroll_month: review.issue_period_label, pending_item_count: 1, estimated_deduction: 0 };
+        const emp = summary || { employee_code: review.employee_code, employee_name: review.employee_name, current_unit: "Not recorded", payroll_month: review.issue_period_label, pending_item_count: 1, estimated_deduction: 0 };
         await loadReviewStage2(emp);
         reviewNowTarget = { reviewId: Number(reviewId), itemId: Number(itemId), quantity: Number(quantity) };
         window.setView?.('review');
@@ -971,8 +994,8 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
   document.getElementById("stg2Name").textContent = text(emp.authoritative_employee_name || emp.employee_name);
   document.getElementById("stg2Unit").textContent = text(emp.current_unit);
   document.getElementById("stg2Month").textContent = text(emp.payroll_month);
-  document.getElementById("stg2Count").textContent = text(emp.pending_item_count);
-  document.getElementById("stg2Amount").textContent = `₹${Number(emp.estimated_deduction || 0).toFixed(2)}`;
+  document.getElementById("sumCountPending").textContent = text(emp.pending_item_count);
+  document.getElementById("sumAmtPending").textContent = `₹${Number(emp.estimated_deduction || 0).toFixed(2)}`;
 
   document.getElementById("reviewStage2Loading").style.display = "block";
   document.getElementById("reviewStage2Content").style.display = "none";
@@ -981,10 +1004,12 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
     currentStage2Items = await window.uniformManager.getReviewQueueStage2(emp.employee_code);
     const refreshedSummary = await window.uniformManager.getReviewQueueStage1();
     const refreshedEmployee = refreshedSummary.find((row) => String(row.employee_code) === String(emp.employee_code));
-    currentEmpData = refreshedEmployee || { ...emp, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
+    currentEmpData = refreshedEmployee || { ...emp, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0, payroll_month: "No pending reviews" };
     emp = currentEmpData;
-    document.getElementById("stg2Count").textContent = text(emp.pending_item_count || 0);
-    document.getElementById("stg2Amount").textContent = `₹${Number(emp.estimated_deduction || 0).toFixed(2)}`;
+    document.getElementById("stg2Unit").textContent = text(emp.current_unit);
+    document.getElementById("stg2Month").textContent = text(emp.payroll_month);
+    document.getElementById("sumCountPending").textContent = text(emp.pending_item_count || 0);
+    document.getElementById("sumAmtPending").textContent = `₹${Number(emp.estimated_deduction || 0).toFixed(2)}`;
     
     let counts = { Pending: 0, Held: 0, Completed: 0 };
     let amounts = { Pending: 0, Held: 0, Completed: 0 };
@@ -1013,7 +1038,6 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
     document.getElementById("stg2RateNoteText").textContent = missingRateCount
       ? `₹${amounts.Pending.toFixed(2)} includes configured rates only. This estimate excludes ${missingRateCount} pending review${missingRateCount === 1 ? '' : 's'} with missing or zero deduction rates.`
       : "";
-    document.getElementById("sumPendingRateNote").hidden = missingRateCount === 0;
 
     const itemGroups = new Map();
     reviewRows.forEach((row) => {
@@ -1096,7 +1120,7 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
             <div><small>Extra</small><strong class="text-amber">${Number(row.excess_qty || 0)}</strong></div>
           </div>
           ${missingItemRateCount > 0
-            ? `<div class="review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Deduction rate missing or zero</strong><div>Rate needed for ${missingItemRateCount} of ${pendingReviewCount} pending review${pendingReviewCount === 1 ? '' : 's'}. Open Review to configure it. Waive or Hold is still available.</div></div>`
+            ? `<div class="review-notice review-notice--error"><strong class="review-notice-title"><span aria-hidden="true">!</span> Deduction rate missing or zero</strong><div>${missingItemRateCount} of ${pendingReviewCount} pending review${pendingReviewCount === 1 ? '' : 's'} need a rate. Open Review to set rates.</div></div>`
             : pendingReviewCount > 0 ? `<div class="review-status-label review-status-label--success"><span aria-hidden="true">✓</span> Rates configured</div>` : ""}
           ${hasDecisions || amount !== 0 ? `
             <div class="approval-item-decisions">
@@ -1133,7 +1157,7 @@ async function renderReviews() {
     summaryCache = await window.uniformManager.getReviewQueueStage1();
     let empData = summaryCache.find(e => e.employee_code === selectedReviewEmployee);
     if (!empData && currentEmpData) {
-      empData = { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
+      empData = { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0, payroll_month: "No pending reviews" };
     }
     if (empData) {
       loadReviewStage2(empData, { preserveModal: document.getElementById("individualReviewModal")?.classList.contains("show") });

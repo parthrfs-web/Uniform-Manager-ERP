@@ -127,7 +127,6 @@ async function main() {
     for (const row of stage2('SYN-001').filter(r => r.item_name === 'Shoes 530')) approve(row, row.remaining_qty);
     ctx.emp = db.getReviewQueueStage1().find(r => r.employee_code === 'SYN-001');
     await run('loadReviewStage2(emp)');
-    expect('stg2Amount', '₹380.00');
     expect('sumAmtPending', '₹380.00');
     expect('sumAmtCompleted', '₹950.00');
     expect('sumAmtTotal', '₹950.00');
@@ -137,7 +136,7 @@ async function main() {
     assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Employee:/);
     const summaryHtml = html.match(/<div id="reviewStage2Content">([\s\S]*?)<div class="modal-backdrop" id="manageHoldModal"/)[1];
     assert.match(summaryHtml, /Approval Summary/);
-    assert.match(summaryHtml, /Potential Deduction/);
+    assert.match(summaryHtml, /Estimated Deduction/);
     assert.match(summaryHtml, /Approved Deduction/);
     assert.doesNotMatch(summaryHtml, /Legacy Deducted|Legacy Waived|Legacy Held/);
 

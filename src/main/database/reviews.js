@@ -132,16 +132,28 @@ module.exports = (context) => {
                 GROUP BY rq.id
             ), pending_reviews AS (
                 SELECT * FROM review_totals WHERE remaining_qty > 0
+            ), pending_periods AS (
+                SELECT pr.employee_code,
+                    CASE WHEN COUNT(DISTINCT COALESCE(NULLIF(TRIM(ui.issue_period_label), ''), NULLIF(TRIM(pr.issue_period_label), ''), 'Period not recorded')) > 1
+                        THEN 'Multiple periods'
+                        ELSE MAX(COALESCE(NULLIF(TRIM(ui.issue_period_label), ''), NULLIF(TRIM(pr.issue_period_label), ''), 'Period not recorded'))
+                    END AS period_label
+                FROM pending_reviews pr
+                JOIN review_queue_items rqi ON rqi.review_queue_id = pr.id AND COALESCE(rqi.is_active, 1) = 1
+                    AND rqi.quantity - rqi.deducted_quantity - rqi.waived_quantity - rqi.held_quantity > 0
+                LEFT JOIN uniform_issues ui ON ui.id = rqi.uniform_issue_id
+                GROUP BY pr.employee_code
             )
             SELECT 
                 rq.employee_code,
                 COALESCE(MAX(e.employee_name), MAX(rq.employee_name)) AS employee_name,
-                MAX(rq.unit) AS current_unit,
-                MAX(rq.issue_period_label) AS payroll_month,
+                COALESCE(MAX(NULLIF(TRIM(e.unit), '')), 'Not recorded') AS current_unit,
+                COALESCE(MAX(pp.period_label), 'Period not recorded') AS payroll_month,
                 COUNT(rq.id) AS pending_item_count,
                 SUM(rq.remaining_qty * COALESCE(rq.policy_item_cost, 0)) AS estimated_deduction,
                 SUM(CASE WHEN rq.policy_item_cost IS NULL OR rq.policy_item_cost <= 0 THEN 1 ELSE 0 END) AS missing_rate_count
             FROM pending_reviews rq
+            LEFT JOIN pending_periods pp ON pp.employee_code = rq.employee_code
             LEFT JOIN employees e ON upper(trim(e.employee_code)) = upper(trim(rq.employee_code))
             GROUP BY rq.employee_code
             ORDER BY MAX(rq.created_at) DESC
