@@ -310,7 +310,7 @@ async function refreshReviewEmployeeSummary() {
     try {
         summaryCache = await window.uniformManager.getReviewQueueStage1();
         const refreshed = summaryCache.find((employee) => String(employee.employee_code) === String(employeeCode));
-        currentEmpData = refreshed || { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0 };
+        currentEmpData = refreshed || { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
         document.getElementById("stg2Count").textContent = text(currentEmpData.pending_item_count || 0);
         document.getElementById("stg2Amount").textContent = `₹${Number(currentEmpData.estimated_deduction || 0).toFixed(2)}`;
         await loadReviewStage2(currentEmpData);
@@ -890,7 +890,7 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
   document.getElementById("reviewStage2").style.display = "block";
 
   document.getElementById("stg2Code").textContent = text(emp.employee_code);
-  document.getElementById("stg2Name").textContent = text(emp.employee_name);
+  document.getElementById("stg2Name").textContent = text(emp.authoritative_employee_name || emp.employee_name);
   document.getElementById("stg2Unit").textContent = text(emp.current_unit);
   document.getElementById("stg2Month").textContent = text(emp.payroll_month);
   document.getElementById("stg2Count").textContent = text(emp.pending_item_count);
@@ -903,13 +903,13 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
     currentStage2Items = await window.uniformManager.getReviewQueueStage2(emp.employee_code);
     const refreshedSummary = await window.uniformManager.getReviewQueueStage1();
     const refreshedEmployee = refreshedSummary.find((row) => String(row.employee_code) === String(emp.employee_code));
-    currentEmpData = refreshedEmployee || { ...emp, pending_item_count: 0, estimated_deduction: 0 };
+    currentEmpData = refreshedEmployee || { ...emp, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
     emp = currentEmpData;
     document.getElementById("stg2Count").textContent = text(emp.pending_item_count || 0);
     document.getElementById("stg2Amount").textContent = `₹${Number(emp.estimated_deduction || 0).toFixed(2)}`;
     
-    let counts = { Pending: 0, Deducted: 0, Waived: 0, Held: 0, Completed: 0 };
-    let amounts = { Pending: 0, Deducted: 0, Waived: 0, Held: 0, Completed: 0 };
+    let counts = { Pending: 0, Held: 0, Completed: 0 };
+    let amounts = { Pending: 0, Held: 0, Completed: 0 };
     let grandTotal = 0;
 
     const reviewRows = currentStage2Items;
@@ -927,6 +927,15 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
     // Match the employee summary above, using remaining quantities and live
     // unit-specific deduction rates from the authoritative pending query.
     amounts.Pending = Number(emp.estimated_deduction || 0);
+    const missingRateCount = Math.max(Number(emp.missing_rate_count || 0), reviewRows.filter(row =>
+      Number(row.remaining_qty ?? row.excess_qty ?? 0) > 0 && reviewDeductionRate(row) === null
+    ).length);
+    const rateNote = document.getElementById("stg2RateNote");
+    rateNote.hidden = missingRateCount === 0;
+    rateNote.textContent = missingRateCount
+      ? `Potential deduction excludes ${missingRateCount} pending review${missingRateCount === 1 ? '' : 's'} with missing or zero deduction rates.`
+      : "";
+    document.getElementById("sumPendingRateNote").hidden = missingRateCount === 0;
 
     const itemGroups = new Map();
     reviewRows.forEach((row) => {
@@ -943,7 +952,6 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
         if (!uniqueScopes.has(key)) uniqueScopes.set(key, row);
       });
       const scopeRows = [...uniqueScopes.values()];
-      const pendingRows = rows.filter((row) => Math.max(0, Number(row.remaining_qty ?? row.excess_qty ?? 0)) > 0);
       const heldQty = rows.reduce((sum, row) => sum + Number(row.sum_hold || 0), 0);
       const remainingQty = rows.reduce((sum, row) => sum + Math.max(0, Number(row.remaining_qty ?? row.excess_qty ?? 0)), 0);
       const reviewAmount = rows.reduce((sum, row) => {
@@ -967,7 +975,6 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
 
     document.getElementById("reviewStage2Cards").innerHTML = groupedReviewItems.map(row => {
       const status = row.status || 'Pending';
-      const rate = Number(row.live_rate !== undefined ? row.live_rate : (row.item_cost || 0));
       
       let borderColor = 'var(--line)';
       if (status === 'Pending') borderColor = 'var(--amber)';
@@ -992,51 +999,42 @@ async function loadReviewStage2(emp, { preserveModal = false, throwOnError = fal
         ? `<button type="button" class="secondary" onclick="openManageHoldModal(${heldRows.map((review) => review.id).join(',')})" style="width:100%; ${pendingReviewCount ? 'margin-top:8px;' : ''}">Manage Hold</button>`
         : '';
 
+      const hasDecisions = initialDeductQty > 0 || initialWaiveQty > 0 || initialHoldQty > 0;
+      const recordedNameDiffers = row.authoritative_employee_name && row.employee_name && row.authoritative_employee_name !== row.employee_name;
+      const statusText = pendingReviewCount ? `${pendingReviewCount} pending` : (status === "Held" ? "On Hold" : reviewStatusLabel(status));
+
       return `
-        <div class="panel review-card" style="margin: 0; padding: 18px; border-left: 4px solid ${borderColor}; display: flex; flex-direction: column;">
-          <h4 style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 12px; font-size: 16px; color: var(--ink);">
-            ${escapeHtml(row.item_name)}
-          </h4>
-          <div style="font-size: 13px; line-height: 1.8; flex-grow: 1;">
-            <div><span style="color: var(--muted);">Employee:</span> <strong>${escapeHtml(row.authoritative_employee_name || row.employee_name)}</strong> <span style="color: var(--muted);">(${escapeHtml(row.employee_code)})</span>${row.authoritative_employee_name && row.employee_name && row.authoritative_employee_name !== row.employee_name ? ` <small class="muted">Recorded name: ${escapeHtml(row.employee_name)}</small>` : ''}</div>
-            <div><span style="color: var(--muted);">Unit:</span> ${escapeHtml(row.units)}</div>
-            ${pendingReviewRows.some(review => !(Number(review.live_rate) > 0)) ? `<div class="text-amber">Missing or zero Deduction Rate. Set a positive rate in Rules &amp; Prices before deducting.</div>` : ""}
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 16px 0; padding: 16px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); background: #111821; border-radius: 6px;">
-              <div style="text-align: center;"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Issued</small><strong style="font-size: 16px;">${Number(row.issued_qty || 0)}</strong></div>
-              <div style="text-align: center; border-left: 1px solid var(--line); border-right: 1px solid var(--line);"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Allowed</small><strong style="font-size: 16px;">${row.allowed_qty !== null ? Number(row.allowed_qty) : 'No Policy'}</strong></div>
-              <div style="text-align: center;"><small style="color:var(--muted); display:block; line-height: 1.2; text-transform: uppercase; font-size: 11px; margin-bottom: 4px;">Excess</small><strong class="text-amber" style="font-size: 16px;">${Number(row.excess_qty || 0)}</strong></div>
-            </div>
-            
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div><span style="color: var(--muted);">Recovery:</span> <strong class="text-red" style="font-size: 15px;">₹${amount.toFixed(2)}</strong></div>
-                <div><span class="badge ${escapeHtml(status)}">${escapeHtml(reviewStatusLabel(status))}</span></div>
-            </div>
-            
-            <div style="display: flex; justify-content: space-between; gap: 16px; margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 12px; text-transform: uppercase;">
-               <span>Deduct: <strong class="text-red" style="font-size: 14px;">${initialDeductQty}</strong></span>
-               <span>Waive: <strong class="text-green" style="font-size: 14px;">${initialWaiveQty}</strong></span>
-               <span>Hold: <strong class="text-blue" style="font-size: 14px;">${initialHoldQty}</strong></span>
-            </div>
+        <article class="panel review-card approval-item-card" style="border-left: 4px solid ${borderColor};">
+          <div class="approval-item-heading">
+            <h4>${escapeHtml(row.item_name)}</h4>
+            <span class="badge ${escapeHtml(status)}">${escapeHtml(statusText)}</span>
           </div>
-          
-          <div style="margin-top: 20px; border-top: 1px solid var(--line); padding-top: 16px;">
-             <strong style="display: block; margin-bottom: 10px;">Pending Reviews: ${pendingReviewCount}</strong>
-              ${actionsHtml}
-              ${manageHoldHtml}
+          <div class="approval-item-units">${escapeHtml(row.units || "Unknown Unit")}</div>
+          ${recordedNameDiffers ? `<small class="muted">Recorded name: ${escapeHtml(row.employee_name)}</small>` : ""}
+          <div class="approval-item-quantities">
+            <div><small>Issued</small><strong>${Number(row.issued_qty || 0)}</strong></div>
+            <div><small>Allowed</small><strong>${row.allowed_qty !== null ? Number(row.allowed_qty) : 'No Policy'}</strong></div>
+            <div><small>Extra</small><strong class="text-amber">${Number(row.excess_qty || 0)}</strong></div>
           </div>
-        </div>
+          ${pendingReviewRows.some(review => reviewDeductionRate(review) === null) ? `<div class="review-estimate-note">Deduction rate missing or zero. Open Review to configure it.</div>` : ""}
+          ${hasDecisions || amount !== 0 ? `
+            <div class="approval-item-decisions">
+              ${initialDeductQty > 0 ? `<span>Deducted: <strong class="text-red">${initialDeductQty}</strong></span>` : ""}
+              ${initialWaiveQty > 0 ? `<span>Waived: <strong class="text-green">${initialWaiveQty}</strong></span>` : ""}
+              ${initialHoldQty > 0 ? `<span>On Hold: <strong class="text-blue">${initialHoldQty}</strong></span>` : ""}
+              ${amount !== 0 ? `<span>Approved deduction: <strong class="text-green">₹${amount.toFixed(2)}</strong></span>` : ""}
+            </div>` : ""}
+          ${actionsHtml || manageHoldHtml ? `<div class="approval-item-actions">${actionsHtml}${manageHoldHtml}</div>` : ""}
+        </article>
       `;
     }).join("") || `<div class="empty" style="grid-column: 1 / -1;">No review items found.</div>`;
 
     document.getElementById("sumCountPending").textContent = counts.Pending;
     document.getElementById("sumCountCompleted").textContent = counts.Completed;
-    document.getElementById("sumCountDeducted").textContent = counts.Deducted;
-    document.getElementById("sumCountWaived").textContent = counts.Waived;
     document.getElementById("sumCountHeld").textContent = counts.Held;
 
     document.getElementById("sumAmtPending").textContent = `₹${amounts.Pending.toFixed(2)}`;
     document.getElementById("sumAmtCompleted").textContent = `₹${amounts.Completed.toFixed(2)}`;
-    document.getElementById("sumAmtDeducted").textContent = `₹${amounts.Deducted.toFixed(2)}`;
     document.getElementById("sumAmtTotal").textContent = `₹${grandTotal.toFixed(2)}`;
 
   } catch (error) {
@@ -1054,7 +1052,7 @@ async function renderReviews() {
     summaryCache = await window.uniformManager.getReviewQueueStage1();
     let empData = summaryCache.find(e => e.employee_code === selectedReviewEmployee);
     if (!empData && currentEmpData) {
-      empData = { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0 };
+      empData = { ...currentEmpData, pending_item_count: 0, estimated_deduction: 0, missing_rate_count: 0 };
     }
     if (empData) {
       loadReviewStage2(empData, { preserveModal: document.getElementById("individualReviewModal")?.classList.contains("show") });

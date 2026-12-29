@@ -104,6 +104,15 @@ async function main() {
         const recoveries = code => db.getState().livePayrollRecords.filter(r => r.employee_code === code && r.record_type === 'Deduct');
 
         let rows = await open('TEST001');
+        const initialCards = node('reviewStage2Cards').innerHTML;
+        assert.match(initialCards, /2 pending/);
+        assert.match(initialCards, /Deduction rate missing or zero/);
+        assert.match(initialCards, /openItemReviewModal/);
+        assert.doesNotMatch(initialCards, /Employee:|Recovery:|Pending Reviews:/);
+        assert.equal(node('stg2RateNote').hidden, false);
+        assert.match(node('stg2RateNote').textContent, /excludes 2 pending reviews/);
+        assert.equal(node('sumPendingRateNote').hidden, false);
+        assert.equal(node('sumAmtPending').textContent, '₹0.00');
         let amns = rows.find(r => r.unit === 'AMNS-PORT');
         let lt = rows.find(r => r.unit === 'L&T');
         assert.match(node('indRevTransactions').innerHTML, /Deduction Rate not configured/);
@@ -143,6 +152,10 @@ async function main() {
         assert.equal(db.getState().policies.find(row => row.unit === 'AMNS-PORT').yearly_entitlement, 1);
         assert.equal(recoveries('TEST001').length, 0);
         rows = await open('TEST001');
+        assert.equal(node('stg2RateNote').hidden, true);
+        assert.equal(node('sumPendingRateNote').hidden, true);
+        assert.equal(node('sumAmtPending').textContent, '₹600.00');
+        assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Deduction rate missing or zero/);
         amns = rows.find(r => r.unit === 'AMNS-PORT');
         lt = rows.find(r => r.unit === 'L&T');
         assert.match(node('indRevTransactions').innerHTML, /₹300\.00/);
@@ -193,6 +206,11 @@ async function main() {
         assert.equal(decisions.reduce((sum, row) => sum + row.sum_waive, 0), 1);
         assert.equal(decisions.reduce((sum, row) => sum + row.sum_hold, 0), 1);
         assert.equal(recoveries('TEST002').length, 0);
+        await run('loadReviewStage2(emp, {preserveModal: true})');
+        assert.equal(node('stg2RateNote').hidden, true, 'no pending reviews means no missing-rate estimate warning');
+        assert.match(node('reviewStage2Cards').innerHTML, /Waived:/);
+        assert.match(node('reviewStage2Cards').innerHTML, /On Hold:/);
+        assert.match(node('reviewStage2Cards').innerHTML, /Manage Hold/);
 
         const [split] = await open('TEST003');
         node('group_deduct_' + split.id).value = '1';

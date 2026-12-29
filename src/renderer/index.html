@@ -276,37 +276,30 @@
                 <article><span>Employee Name</span><strong id="stg2Name">-</strong></article>
                 <article><span>Current Unit</span><strong id="stg2Unit">-</strong></article>
                 <article><span>Distribution Period</span><strong id="stg2Month">-</strong></article>
-                <article><span>Pending Items</span><strong id="stg2Count">-</strong></article>
-                <article><span>Total Pending Amount</span><strong id="stg2Amount">-</strong></article>
+                <article><span>Pending Reviews</span><strong id="stg2Count">-</strong></article>
+                <article><span>Potential Deduction</span><strong id="stg2Amount">-</strong></article>
               </div>
+              <p id="stg2RateNote" class="review-estimate-note" role="status" hidden></p>
             </div>
 
             <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
             <div id="reviewStage2Cards" style="display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));">
             </div>
 
-            <h3 style="margin: 24px 0 16px 0;">Overall Financial Summary</h3>
-            <div class="panel flush" style="padding: 18px;">
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
-                <div>
-                  <h4 style="margin: 0 0 12px 0; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px;">Items</h4>
-                  <div class="stat-row"><span>Pending</span><strong id="sumCountPending" class="text-amber">0</strong></div>
-                  <div class="stat-row"><span>Completed</span><strong id="sumCountCompleted" class="text-green">0</strong></div>
-                  <div class="stat-row"><span>Legacy Deducted</span><strong id="sumCountDeducted" class="text-red">0</strong></div>
-                  <div class="stat-row"><span>Legacy Waived</span><strong id="sumCountWaived" class="text-green">0</strong></div>
-                  <div class="stat-row"><span>Legacy Held</span><strong id="sumCountHeld" class="text-blue">0</strong></div>
-                </div>
-                <div>
-                  <h4 style="margin: 0 0 12px 0; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px;">Amounts</h4>
-                  <div class="stat-row"><span>Pending Amount</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong></div>
-                  <div class="stat-row"><span>Completed Amount</span><strong id="sumAmtCompleted" class="text-green">₹0.00</strong></div>
-                  <div class="stat-row"><span>Legacy Deducted Amount</span><strong id="sumAmtDeducted" class="text-red">₹0.00</strong></div>
-                  <div class="stat-row" style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
-                    <span>Grand Total Resolved</span><strong id="sumAmtTotal" style="font-size: 16px;">₹0.00</strong>
-                  </div>
-                </div>
+            <section class="panel approval-overview" aria-labelledby="approvalOverviewTitle">
+              <h3 id="approvalOverviewTitle">Approval Summary</h3>
+              <div class="mini-stats approval-overview-stats">
+                <article><span>Pending Reviews</span><strong id="sumCountPending" class="text-amber">0</strong></article>
+                <article><span>Completed Reviews</span><strong id="sumCountCompleted" class="text-green">0</strong></article>
+                <article><span>Potential Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong><small id="sumPendingRateNote" class="muted" hidden>Configured rates only</small></article>
+                <article><span>Approved Deduction</span><strong id="sumAmtTotal" class="text-green">₹0.00</strong></article>
               </div>
-            </div>
+              <details class="approval-more-details">
+                <summary>More review details</summary>
+                <div class="stat-row"><span>Held Reviews</span><strong id="sumCountHeld">0</strong></div>
+                <div class="stat-row"><span>Deduction from Completed Reviews</span><strong id="sumAmtCompleted">₹0.00</strong></div>
+              </details>
+            </section>
           </div>
         </div>
       </section>

@@ -131,6 +131,15 @@ async function main() {
     expect('sumAmtPending', '₹380.00');
     expect('sumAmtCompleted', '₹950.00');
     expect('sumAmtTotal', '₹950.00');
+    assert.match(node('reviewStage2Cards').innerHTML, /Approved deduction:.*₹950\.00/);
+    assert.match(node('reviewStage2Cards').innerHTML, /<small>Extra<\/small>/);
+    assert.equal(node('stg2RateNote').hidden, true);
+    assert.doesNotMatch(node('reviewStage2Cards').innerHTML, /Employee:/);
+    const summaryHtml = html.match(/<div id="reviewStage2Content">([\s\S]*?)<div class="modal-backdrop" id="manageHoldModal"/)[1];
+    assert.match(summaryHtml, /Approval Summary/);
+    assert.match(summaryHtml, /Potential Deduction/);
+    assert.match(summaryHtml, /Approved Deduction/);
+    assert.doesNotMatch(summaryHtml, /Legacy Deducted|Legacy Waived|Legacy Held/);
 
     // Returning to Dashboard must draw the saved results without Ctrl+R.
     run('setView("deductions")');

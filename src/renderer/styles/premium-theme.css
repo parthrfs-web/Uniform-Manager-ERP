@@ -1546,3 +1546,26 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 }
 
 #viewSubtitle:empty { display: none; }
+
+/* Employee-wise approval cards: keep only actionable information at a glance. */
+#reviewStage2Cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)) !important; }
+.approval-item-card { margin: 0; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.approval-item-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.approval-item-heading h4 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.approval-item-units { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.approval-item-quantities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; padding: 12px 0; text-align: center; }
+.approval-item-quantities > div + div { border-left: 1px solid var(--line); }
+.approval-item-quantities small { display: block; color: var(--muted); }
+.approval-item-quantities strong { display: block; font-size: 18px; margin-top: 5px; overflow-wrap: anywhere; }
+.review-estimate-note { padding: 10px 12px; border: 1px solid rgba(245, 215, 110, .35); border-radius: 8px; color: #f5d76e; background: rgba(245, 215, 110, .07); font-size: 12px; line-height: 1.45; }
+.review-estimate-note[hidden], #sumPendingRateNote[hidden] { display: none; }
+.approval-item-decisions { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; color: var(--muted); }
+.approval-item-actions { margin-top: auto; padding-top: 6px; }
+.approval-overview { margin-top: 20px; padding: 18px; }
+.approval-overview h3 { margin: 0 0 14px; }
+.approval-overview-stats { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
+.approval-overview-stats strong { overflow-wrap: anywhere; }
+.approval-overview-stats small { display: block; margin-top: 4px; font-size: 11px; }
+.approval-more-details { margin-top: 12px; color: var(--muted); font-size: 12px; }
+.approval-more-details summary { cursor: pointer; }
+.approval-more-details[open] summary { margin-bottom: 10px; }
