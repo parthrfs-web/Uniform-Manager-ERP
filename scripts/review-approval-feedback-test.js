@@ -135,7 +135,16 @@ async function main() {
             assert.doesNotMatch(quickButton(row, 'Hold'), /disabled/);
             assert.ok(reviewMarkup().indexOf('id="group_remarks_' + row.id + '"') < reviewMarkup().indexOf('id="group_quick_' + row.id + '"'), 'remarks must precede immediate actions');
         }
-        assert.match(reviewMarkup(), /<details class="review-transaction-details">\s*<summary>Distribution details/);
+        assert.doesNotMatch(reviewMarkup(), /<details|Distribution details|Original Excess|Assigned Excess/);
+        const auditMarkup = () => node('indRevAllocationDetails').innerHTML;
+        assert.equal(node('indRevAllocationDetails').hidden, false);
+        assert.match(auditMarkup(), /Review Allocation Details/);
+        assert.match(auditMarkup(), /AMNS-PORT — Shoes 530/);
+        assert.match(auditMarkup(), /L&amp;T — Shoes 530/);
+        assert.match(auditMarkup(), /Issued under rule: <strong>2<\/strong>/);
+        assert.match(auditMarkup(), /Original Excess<\/th><th>Assigned Excess/);
+        assert.match(auditMarkup(), /<th>Deducted<\/th><th>Waived<\/th><th>Held<\/th><th>Still to Decide/);
+        assert.match(auditMarkup(), /Apr 2026 · AMNS-PORT/);
         assert.match(reviewMarkup(), /Applies to this item and unit for all employees/);
         assert.equal(node('indRevHistoryDetails').open, false);
         assert.equal(node('indRevPreviewTitle').textContent, 'Unsaved split preview');
@@ -226,10 +235,14 @@ async function main() {
         waitBeforeCommit = null;
         assert.equal(pending(amns), 0);
         assert.equal(pending(lt), 1);
+        assert.doesNotMatch(auditMarkup(), /AMNS-PORT — Shoes 530/, 'completed group must not remain in the active allocation audit');
+        assert.match(auditMarkup(), /L&amp;T — Shoes 530/);
         assert.equal(node('indRevGeneralReason').value, 'Synthetic approval');
         await approve(lt, 'Deduct');
         assert.match(node('indRevCalculatedTotals').innerHTML, /processed/);
         assert.equal(node('indRevPreviewTitle').textContent, 'Review status');
+        assert.equal(node('indRevAllocationDetails').hidden, true);
+        assert.equal(auditMarkup(), '', 'finished session must clear the active allocation audit');
         assert.equal(recoveries('TEST001').length, 2);
         assert.equal(recoveries('TEST001').reduce((sum, row) => sum + row.amount, 0), 600);
         assert.equal(node('indRevError').hidden, true);
@@ -291,6 +304,16 @@ async function main() {
         assert.equal(modalOpen(), false);
         // Closing starts an async summary refresh.
         await new Promise(resolve => setImmediate(resolve));
+        ctx.auditFixture = [{ unit: '<Unit>', item_name: 'Test Item', issued_qty: 9, allowed_qty: 2, excess_qty: 7, sum_deduct: 2, sum_waive: 1, sum_hold: 1, child_items: [
+            { uniform_issue_id: 1, issued_quantity: 7, entitlement_consumed: 2, issue_excess_quantity: 5, quantity: 3, deducted_quantity: 2, waived_quantity: 1, held_quantity: 0, remaining_quantity: 0 },
+            { uniform_issue_id: null, quantity: 4, held_quantity: 1, remaining_quantity: 3 }
+        ] }];
+        run('renderReviewAllocationHistory(auditFixture)');
+        assert.match(auditMarkup(), /&lt;Unit&gt; — Test Item/);
+        assert.match(auditMarkup(), /<td>7<\/td><td>2<\/td><td>5<\/td>\s*<td>3<\/td><td>2<\/td>/);
+        assert.match(auditMarkup(), /<td>Not available<\/td><td>Not available<\/td><td>Not available<\/td>/);
+        run('renderReviewAllocationHistory([])');
+        assert.equal(node('indRevAllocationDetails').hidden, true);
 
         console.log('PASS: inline rate creation/update, missing/zero rates, backend error feedback, modal state, exact recovery, serialized clicks, waiver/hold, split, post-save refresh failure.');
     } finally {

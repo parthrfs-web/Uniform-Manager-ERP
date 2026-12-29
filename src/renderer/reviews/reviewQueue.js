@@ -169,6 +169,7 @@ window.openIndividualReviewModal = function(reviewId) {
     document.getElementById("indRevPreviewTitle").textContent = "Decision preview (not saved recovery)";
     document.getElementById("indRevHistoryDetails").open = false;
     document.getElementById("indRevHistoryTitle").textContent = "Distribution History";
+    renderReviewAllocationHistory([]);
     // Section 2: Past Two Year History
     const historyHtml = (review.history_items || []).map(hist => {
       const consumed = Number(hist.entitlement_consumed || 0);
@@ -329,6 +330,46 @@ async function refreshReviewEmployeeSummary() {
     }
 }
 
+// Keep allocation audit data accessible in the single Distribution History panel,
+// rather than repeating expandable details in every decision card.
+function renderReviewAllocationHistory(reviews, target = null) {
+    const container = document.getElementById("indRevAllocationDetails");
+    container.hidden = reviews.length === 0;
+    container.innerHTML = reviews.length ? '<h4>Review Allocation Details</h4>' + reviews.map(review => {
+        const unitName = review.unit || 'Unknown Unit';
+        const children = review.child_items || [];
+        const rows = children.map(child => {
+            const hasSourceIssue = child.uniform_issue_id !== null && child.uniform_issue_id !== undefined && child.issued_quantity !== null && child.issued_quantity !== undefined;
+            const sourceIssued = hasSourceIssue ? Number(child.issued_quantity) : 'Not available';
+            const sourceWithin = hasSourceIssue ? Number(child.entitlement_consumed || 0) : 'Not available';
+            const sourceExcess = hasSourceIssue && child.issue_excess_quantity !== null && child.issue_excess_quantity !== undefined
+                ? Number(child.issue_excess_quantity) : 'Not available';
+            return `<tr>
+                <td>${escapeHtml(reviewDistributionPeriod(child))} · ${escapeHtml(child.issue_unit || unitName)}</td>
+                <td>${sourceIssued}</td><td>${sourceWithin}</td><td>${sourceExcess}</td>
+                <td>${Number(child.quantity || 0)}</td><td>${Number(child.deducted_quantity || 0)}</td>
+                <td>${Number(child.waived_quantity || 0)}</td><td>${Number(child.held_quantity || 0)}</td>
+                <td>${Number(child.remaining_quantity || 0)}</td>
+            </tr>`;
+        }).join('');
+        return `<section class="review-allocation-group">
+            <h5>${escapeHtml(unitName)} — ${escapeHtml(review.item_name || 'Item')}${target ? ' · Selected held quantity' : ''}</h5>
+            <div class="review-scope-details">
+                <span>Issued under rule: <strong>${Number(review.issued_qty || 0)}</strong></span>
+                <span>Allowed under rule: <strong>${review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy'}</strong></span>
+                <span>Extra at this unit: <strong>${Number(review.excess_qty || 0)}</strong></span>
+                <span>Previously deducted: <strong>${Number(review.sum_deduct || 0)}</strong></span>
+                <span>Previously waived: <strong>${Number(review.sum_waive || 0)}</strong></span>
+                <span>Previously held: <strong>${target ? 0 : Number(review.sum_hold || 0)}</strong></span>
+            </div>
+            <div class="table-wrap review-allocation-table"><table>
+                <thead><tr><th>Period / Unit</th><th>Issued</th><th>Within Limit</th><th>Original Excess</th><th>Assigned Excess</th><th>Deducted</th><th>Waived</th><th>Held</th><th>Still to Decide</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="9">No individual distribution details available.</td></tr>'}</tbody>
+            </table></div>
+        </section>`;
+    }).join('') : '';
+}
+
 window.openItemReviewModal = function(...reviewIds) {
     const requestedIds = reviewIds.map(String);
     let reviews = (currentStage2Items || []).filter((review) => requestedIds.includes(String(review.id)) && Number(review.remaining_qty ?? review.excess_qty ?? 0) > 0);
@@ -392,40 +433,17 @@ window.openItemReviewModal = function(...reviewIds) {
     }).join('');
     
     document.getElementById("indRevHistoryRows").innerHTML = historyHtml || '<tr><td colspan="6" style="padding: 10px; border: 1px solid var(--line); color: var(--muted); text-align: center;">No distribution history found for this calculation scope.</td></tr>';
+    renderReviewAllocationHistory(reviews, target);
 
     document.getElementById("indRevTransactions").innerHTML = reviews.map((review) => {
         const unitName = review.unit || 'Unknown Unit';
         const itemName = review.item_name || 'Item';
-        const issued = Number(review.issued_qty || 0);
-        const allowed = review.allowed_qty !== null ? Number(review.allowed_qty) : 'No Policy';
         const excess = Number(review.excess_qty || 0);
-        const transactionCount = (review.child_items || []).length;
         const previouslyDeducted = Number(review.sum_deduct || 0);
         const previouslyWaived = Number(review.sum_waive || 0);
         const previouslyHeld = target ? 0 : Number(review.sum_hold || 0);
         const wasHeld = (review.child_items || []).some((child) => child.previously_held && Number(child.remaining_quantity || 0) > 0);
         const remainingQty = Math.max(0, Number(review.remaining_qty ?? (excess - previouslyDeducted - previouslyWaived - previouslyHeld)));
-        const transactionDetails = (review.child_items || []).map((child) => {
-            const hasSourceIssue = child.uniform_issue_id !== null && child.uniform_issue_id !== undefined && child.issued_quantity !== null && child.issued_quantity !== undefined;
-            const sourceIssued = hasSourceIssue ? Number(child.issued_quantity) : 'Not available';
-            const sourceWithin = hasSourceIssue ? Number(child.entitlement_consumed || 0) : 'Not available';
-            const sourceExcess = hasSourceIssue && child.issue_excess_quantity !== null && child.issue_excess_quantity !== undefined
-                ? Number(child.issue_excess_quantity) : 'Not available';
-            return `
-            <div style="padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255,255,255,.02);">
-                <strong>${escapeHtml(reviewDistributionPeriod(child))} · ${escapeHtml(child.issue_unit || unitName)}</strong>
-                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; color:var(--muted); font-size:12px;">
-                    <span>Issued in this distribution: <strong>${sourceIssued}</strong></span>
-                    <span>Within entitlement: <strong>${sourceWithin}</strong></span>
-                    <span>Original excess: <strong>${sourceExcess}</strong></span>
-                    <span>Excess assigned here: <strong>${Number(child.quantity || 0)}</strong></span>
-                    <span>Deducted: <strong>${Number(child.deducted_quantity || 0)}</strong></span>
-                    <span>Waived: <strong>${Number(child.waived_quantity || 0)}</strong></span>
-                    <span>Held: <strong>${Number(child.held_quantity || 0)}</strong></span>
-                    <span>Still to decide: <strong>${Number(child.remaining_quantity || 0)}</strong></span>
-                </div>
-            </div>`;
-        }).join('');
 
         const deductionRate = reviewDeductionRate(review);
         const deductionPreview = deductionRate === null ? '' : `<div class="review-rate-calculation">₹${deductionRate.toFixed(2)} × ${remainingQty} = <strong>₹${(remainingQty * deductionRate).toFixed(2)}</strong></div>`;
@@ -475,18 +493,6 @@ window.openItemReviewModal = function(...reviewIds) {
                         <span id="group_save_msg_${review.id}" style="margin-left: 10px; color: var(--muted); font-size: 13px;"></span>
                     </div>
                     </div>
-                    <details class="review-transaction-details">
-                        <summary>Distribution details (${transactionCount})</summary>
-                        <div class="review-scope-details">
-                            <span>Issued under rule: <strong>${issued}</strong></span>
-                            <span>Allowed under rule: <strong>${allowed}</strong></span>
-                            <span>Extra at this unit: <strong>${excess}</strong></span>
-                            <span>Previously deducted: <strong>${previouslyDeducted}</strong></span>
-                            <span>Previously waived: <strong>${previouslyWaived}</strong></span>
-                            <span>Previously held: <strong>${previouslyHeld}</strong></span>
-                        </div>
-                        ${transactionDetails || '<p>No individual distribution details available.</p>'}
-                    </details>
                 </div>
             </article>
         `;
@@ -552,6 +558,7 @@ function renderReviewSession() {
     document.getElementById("indRevSubtitle").textContent = `${employee.employee_code || ''} - ${employee.employee_name || ''} | Review session`;
     document.getElementById("indRevSummary").innerHTML = '<article style="background:var(--panel);padding:14px;border:1px solid var(--line);border-radius:6px;"><span style="color:var(--muted);font-size:12px;">Session Status</span><strong class="text-green" style="display:block;font-size:20px;margin-top:4px;">Completed</strong></article>';
     document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">All reviews completed. You can close this window when ready.</div>';
+    renderReviewAllocationHistory([]);
     document.getElementById("indRevPreviewTitle").textContent = "Review status";
     document.getElementById("indRevCalculatedTotals").innerHTML = '<div class="text-green" style="font-weight:600;">All selected review quantities have been processed.</div>';
     document.getElementById("indRevSaveMsg").textContent = "All reviews completed. Close this window when ready.";
@@ -705,6 +712,7 @@ window.saveItemReviewDecision = async function(reviewId, quickDecision = null) {
             reviewNowTarget = { ...target, completed: true };
             pendingReviewDecision = { reviews: [], reviewIds: sessionIds, target: reviewNowTarget };
             document.getElementById("indRevTransactions").innerHTML = '<div class="panel" style="padding:18px;color:var(--green);font-weight:600;">The selected held quantity has been processed. Close this window when ready.</div>';
+            renderReviewAllocationHistory([]);
             document.getElementById("indRevPreviewTitle").textContent = "Review status";
             document.getElementById("indRevCalculatedTotals").innerHTML = '<div class="text-green" style="font-weight:600;">Selected held quantity reviewed and saved.</div>';
             document.getElementById("indRevSaveMsg").textContent = 'This selected held quantity is complete. Close the window when ready.';

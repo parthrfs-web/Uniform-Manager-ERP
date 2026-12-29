@@ -1457,14 +1457,12 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 .workflow-jumps button { display: grid; gap: 6px; text-align: left; white-space: normal; padding: 12px; align-content: start; }
 .workflow-jumps small { color: var(--muted); font-weight: 400; line-height: 1.4; }
 .workflow-details { padding: 14px; margin-bottom: 16px; }
-.workflow-details summary, .review-transaction-details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.workflow-details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .workflow-details[open] summary { margin-bottom: 12px; }
 #dashboard #dashboardStats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #policies .entitlement-section, #managementToolsPanel { scroll-margin-top: 155px; }
 .review-approval-fields { margin-bottom: 20px; }
 .review-approval-inputs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; padding: 12px 16px; }
-.review-transaction-details { padding: 0 16px 14px; }
-.review-transaction-details[open] summary { margin-bottom: 10px; }
 @media (max-width: 1200px) {
   .topbar { grid-template-columns: minmax(0, 1fr) minmax(200px, 320px); height: auto; }
   .workflow-jumps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1640,7 +1638,14 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal .review-action-hold:not(:disabled) { color: #93c5fd; background: #192c43; border-color: #60a5fa; }
 #individualReviewModal .review-action-deduct:disabled { cursor: not-allowed; }
 #individualReviewModal .review-split-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 8px; margin-bottom: 10px; }
-#individualReviewModal .review-transaction-details { padding: 8px 0 0; border-top: 1px solid var(--line); font-size: 12px; }
+#individualReviewModal .review-allocation-details { margin-top: 14px; }
+#individualReviewModal .review-allocation-details[hidden] { display: none; }
+#individualReviewModal .review-allocation-details > h4 { margin: 0 0 10px; }
+#individualReviewModal .review-allocation-group { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+#individualReviewModal .review-allocation-group h5 { margin: 0 0 8px; font-size: 13px; }
+#individualReviewModal .review-allocation-table { overflow-x: auto; }
+#individualReviewModal .review-allocation-table table { min-width: 800px; margin: 0; }
+#individualReviewModal .review-allocation-table td, #individualReviewModal .review-allocation-table th { padding: 8px; font-size: 12px; }
 #individualReviewModal .review-scope-details { margin-bottom: 8px; }
 #individualReviewModal .review-preview-strip { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
 #individualReviewModal #indRevPreviewTitle { color: var(--muted); }
