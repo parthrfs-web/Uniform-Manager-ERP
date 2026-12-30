@@ -1690,3 +1690,23 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #individualReviewModal .review-rate-toggle[hidden],
 #individualReviewModal #indRevPreviewStrip[hidden],
 #individualReviewModal #indRevPendingCount[hidden] { display: none; }
+
+
+/* Keep the held worklist compact without hiding its decision controls. */
+#held_records .held-table th,
+#held_records .held-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#held_records .held-table th:last-child,
+#held_records .held-table td:last-child { min-width: 220px; }
+#held_records .held-table .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#held_records .held-table .row-actions button {
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+#deductions #payrollArchiveContent:empty { display: none; }

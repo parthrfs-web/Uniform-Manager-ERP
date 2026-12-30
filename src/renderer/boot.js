@@ -4,9 +4,9 @@ const views = {
   employees: ["Employees", "Search and review imported employee records."],
   employee_identity_reviews: ["Duplicate Employees", "Investigate potential duplicate employee identities from imports."],
   issues: ["Uniform Records", "Employee-wise uniform quantity matrix."],
-  deductions: ["Salary Deductions", "Live deduction, waive and hold registers from review decisions."],
+  deductions: ["Salary Deductions", "View approved salary deductions and save payroll registers."],
   review: ["Pending Approvals", "Resolve records that need office staff attention."],
-  held_records: ["On Hold", "View, search, filter, and resolve uniform quantities currently on hold."],
+  held_records: ["On Hold", "Review and resolve items placed on hold."],
   correction: ["Make Corrections", "Correct finalized review decisions safely."],
   correction_history: ["Change History", "Audit log of all corrected review decisions."],
   policies: ["Rules & Prices", "Set free quantities, salary deduction rates and actual item prices."],
@@ -150,15 +150,13 @@ function injectCorrectionUI() {
           heldSection.id = "held_records";
           heldSection.innerHTML = `
             <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px;">
-              <article><span>Total On Hold</span><strong id="heldSummaryRecords">0</strong></article>
-              <article><span>Total Held Quantity</span><strong id="heldSummaryQuantity" class="text-blue">0</strong></article>
-              <article><span>Distinct Employees</span><strong id="heldSummaryEmployees">0</strong></article>
-              <article><span>Distinct Units</span><strong id="heldSummaryUnits">0</strong></article>
+              <article><span>Held Cases</span><strong id="heldSummaryRecords">0</strong></article>
+              <article><span>Items on Hold</span><strong id="heldSummaryQuantity" class="text-blue">0</strong></article>
+              <article><span>Employees</span><strong id="heldSummaryEmployees">0</strong></article>
+              <article><span>Units</span><strong id="heldSummaryUnits">0</strong></article>
             </div>
             <div class="toolbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#111821;padding:12px;border:1px solid var(--line);border-radius:6px;">
               <input id="heldSearchEmployee" placeholder="Employee Code or Name" style="flex:1;min-width:170px;">
-              <input id="heldSearchUnit" placeholder="Search Unit" style="flex:1;min-width:140px;">
-              <input id="heldSearchItem" placeholder="Search Item" style="flex:1;min-width:140px;">
               <select id="heldFilterYear"><option value="">All Financial Years</option></select>
               <select id="heldFilterMonth"><option value="">All Payroll Months</option></select>
               <select id="heldFilterUnit"><option value="">All Units</option></select>
@@ -167,8 +165,8 @@ function injectCorrectionUI() {
               <button type="button" class="secondary" id="heldClearFilters">Clear Filters</button>
             </div>
             <div class="panel flush" style="margin-top:16px;">
-              <div class="table-wrap"><table>
-                <thead><tr><th>Sr. No.</th><th>Employee Code</th><th>Employee Name</th><th>Unit</th><th>Item</th><th>Payroll Month / Distribution Period</th><th>Original Excess</th><th>Deducted</th><th>Waived</th><th>Currently Held</th><th>Hold Reason</th><th>Hold Date</th><th>Actions</th></tr></thead>
+              <div class="table-wrap"><table class="held-table">
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Period</th><th>Held Qty</th><th>Reason</th><th>Actions</th></tr></thead>
                 <tbody id="heldRecordsRows"></tbody>
               </table></div>
             </div>`;

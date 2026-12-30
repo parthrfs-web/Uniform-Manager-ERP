@@ -326,12 +326,13 @@
 
       <!-- Deductions & Payroll Register View -->
       <section class="view" id="deductions">
-        <div class="panel flush" style="padding: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; background: #131922;">
-          <div style="display: flex; align-items: center; gap: 16px;">
+        <div class="panel flush" style="padding: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: #131922;">
+          <div>
              <h3 style="margin: 0;">Live Salary Deductions</h3>
+             <p class="muted" style="margin: 6px 0 0;">Export and archive include held and waived records.</p>
           </div>
           <div style="display: flex; gap: 10px;">
-             <button class="primary" onclick="openArchiveRegisterModal()">Archive Current Register</button>
+             <button type="button" class="primary" id="archiveLivePayrollBtn" onclick="openArchiveRegisterModal()" disabled>Archive Current Register</button>
              <button class="secondary" id="exportLivePayrollBtn" data-export="livePayroll" disabled>Export Excel</button>
           </div>
         </div>
