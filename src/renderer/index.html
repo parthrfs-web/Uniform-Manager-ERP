@@ -180,7 +180,7 @@
       <!-- Employees View -->
       <section class="view" id="employees">
         <div class="toolbar">
-          <input id="employeeSearch" data-smart-picker="employees" autocomplete="off" placeholder="Search code, name, unit, godown or mobile" />
+          <input id="employeeSearch" data-smart-picker="employees" autocomplete="off" placeholder="Search code, name, unit, godown, mobile or unit missing" />
         </div>
         <div class="panel flush">
           <div class="table-wrap">
@@ -912,9 +912,9 @@
            <p id="previewIdentityReview" class="muted" style="display:none;margin:0;"></p>
            <div id="previewReconciliation" class="panel flush" style="margin:0;padding:12px;"></div>
            
-           <div class="panel flush" style="margin-bottom: 0;">
+           <div id="previewValidationPanel" class="panel flush" style="margin-bottom: 0;">
              <div class="panel-heading">
-               <h3 style="color: var(--red);">Row Validation Errors</h3>
+               <h3>Row Validation Issues</h3>
              </div>
              <div class="table-wrap" style="max-height: 240px; overflow-y: auto;">
                <table>
@@ -924,7 +924,7 @@
              </div>
            </div>
            
-           <div class="danger-zone" style="max-width: none; padding: 14px; margin-top: 4px;">
+           <div id="previewImportWarning" class="danger-zone" style="max-width: none; padding: 14px; margin-top: 4px;">
              <h4 style="margin: 0 0 6px 0; color: var(--red);">Important</h4>
              <p style="margin: 0; font-size: 13px;">Rows containing errors will be skipped during import. Valid rows will still be imported.</p>
            </div>
@@ -980,6 +980,10 @@
               </select>
             </label>
           </div>
+          <label id="fillMissingUnitOption" hidden style="margin-top:12px;">
+            <input type="checkbox" name="fill_missing_unit" />
+            Apply this unit to <span id="fillMissingUnitCount">0</span> distribution record(s) with a missing unit only. Existing recorded units will not change.
+          </label>
           <div class="modal-footer">
             <button class="primary" type="submit">Save Changes</button>
           </div>

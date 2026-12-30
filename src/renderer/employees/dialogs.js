@@ -21,6 +21,14 @@ function showEmployeeModal(employee) {
     if (form.elements[field]) form.elements[field].value = employee[field] || "";
   });
   
+  const missing = Number(employee.missing_unit_issue_count || 0);
+  const fill = form.elements.fill_missing_unit;
+  if (fill) {
+    fill.checked = false;
+    fill.disabled = missing === 0;
+    document.getElementById("fillMissingUnitOption").hidden = missing === 0;
+    document.getElementById("fillMissingUnitCount").textContent = String(missing);
+  }
   document.getElementById("employeeModal").classList.add("show");
 }
 

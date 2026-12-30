@@ -20,6 +20,18 @@ function resolveDeductionRate(scalar, review, itemName = review?.item_name) {
 }
 
 function requireDeductionRate(scalar, review, itemName = review?.item_name) {
+    if (!String(review?.unit || '').trim() || (review?.id && scalar(`SELECT COUNT(*) FROM review_queue_items q JOIN uniform_issues u ON u.id=q.uniform_issue_id WHERE q.review_queue_id=? AND COALESCE(q.is_active,1)=1 AND trim(COALESCE(u.unit,''))=''`, [review.id]))) {
+        throw new Error('Assign the correct missing unit in Employee Records before approving a salary deduction.');
+    }
+    if (review?.employee_code && Number(scalar("SELECT COUNT(*) FROM employees WHERE upper(trim(employee_code))=upper(trim(?))",[review.employee_code])) > 1) throw new Error("Resolve the ambiguous saved employee code before approving a salary deduction.");
+    // A same-code identity conflict is unsafe for new deductions until the reviewer resolves it.
+    if (review?.employee_code && scalar(`SELECT COUNT(*) FROM employee_identity_reviews r WHERE r.status='Pending'
+        AND json_extract(r.incoming_payload,'$.incoming_employee.code_conflict')=1
+        AND (upper(trim(r.incoming_code))=upper(trim(?)) OR EXISTS (
+            SELECT 1 FROM json_each(r.candidate_employee_ids) j JOIN employees e ON e.id=j.value
+            WHERE upper(trim(e.employee_code))=upper(trim(?))))`, [review.employee_code,review.employee_code])) {
+        throw new Error('Resolve the pending employee code conflict in Duplicate Employees before approving a salary deduction.');
+    }
     const rate = resolveDeductionRate(scalar, review, itemName);
     if (!Number.isFinite(rate) || rate <= 0) {
         throw new Error(`Set a positive Deduction Rate in Rules & Prices for ${itemName || 'this item'} / ${review?.unit || 'Unknown Unit'} before deducting. Use Waive for no charge.`);

@@ -1,5 +1,5 @@
 function employeeMatches(row) {
-  return includesSearch([row.employee_code, row.employee_name, row.father_name, row.unit, row.godown, row.mobile_number], employeeFilter);
+  return includesSearch([row.employee_code, row.employee_name, row.father_name, row.unit, row.godown, row.mobile_number, (!String(row.unit || "").trim() || Number(row.missing_unit_issue_count) > 0) ? "unit missing" : ""], employeeFilter);
 }
 
 function renderEmployees() {
@@ -9,7 +9,7 @@ function renderEmployees() {
       <td>${text(row.employee_code)}</td>
       <td>${text(row.employee_name)}</td>
       <td>${text(row.father_name)}</td>
-      <td>${text(row.unit)}</td>
+      <td>${text(row.unit)} ${!String(row.unit || "").trim() || Number(row.missing_unit_issue_count) > 0 ? `<span class="badge Pending">Unit missing${Number(row.missing_unit_issue_count) > 0 ? ' · ' + Number(row.missing_unit_issue_count) + ' distributions' : ''}</span>` : ""}</td>
       <td>${text(row.godown)}</td>
       <td>${text(row.mobile_number)}</td>
       <td>${text(row.designation)}</td>
@@ -38,8 +38,8 @@ document.getElementById("employeeForm")?.addEventListener("submit", async (event
     if (!employee.employee_code || !String(employee.employee_code).trim()) throw new Error("Employee Code cannot be blank.");
 
     startProgress();
+    employee.fill_missing_unit = event.currentTarget.elements.fill_missing_unit?.checked === true;
     await window.uniformManager.updateEmployee(employee);
-    await window.uniformManager.recalculateReviews();
     state = await window.uniformManager.getState({ distributionLimit });
     stopProgress();
     

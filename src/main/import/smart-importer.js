@@ -1,3 +1,4 @@
+const { codeKey, identityField, possibleSamePerson } = require('../services/employee-identity');
 const path = require("path");
 const crypto = require("crypto");
 const XLSX = require("xlsx");
@@ -313,11 +314,11 @@ function buildEmployeeIdentity(empCode, employeeName, fatherName) {
 }
 
 function normalizeIdentityPart(value) {
-  return normalizeString(value).toUpperCase().replace(/\s+/g, " ");
+  return codeKey(value);
 }
 
 function normalizeIdentityField(value) {
-  return normalizeString(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  return identityField(value);
 }
 
 function isPlaceholderEmployeeCode(value) {
@@ -648,6 +649,7 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
   let generatedQuantity = 0;
   let employeesWithItems = 0;
   let employeesWithZeroItems = 0;
+  let missingUnitRows = 0;
 
   const worksheetRows = Array.isArray(parsed.worksheetRows) ? parsed.worksheetRows : [];
   // The parser's expected employee total is a count of source identities. Keep
@@ -657,9 +659,19 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
     buildEmployeeIdentity(row.employee_code, row.employee_name, row.father_name))).size;
   const uniqueEmployeeMap = new Map();
   const identityReviewMap = new Map();
-  const employeesByCode = new Map((Array.isArray(allEmployees) ? allEmployees : [])
+  const knownEmployees = [...(Array.isArray(allEmployees) ? allEmployees : [])];
+  const employeesByCode = new Map(knownEmployees
     .filter((employee) => employee.employee_code)
     .map((employee) => [normalizeIdentityPart(employee.employee_code), employee]));
+  const employeesByName = new Map();
+  function indexName(employee) {
+    const name = normalizeIdentityField(employee.employee_name);
+    if (!name) return;
+    const group = employeesByName.get(name) || []; group.push(employee); employeesByName.set(name,group);
+  }
+  knownEmployees.forEach(indexName);
+  const ownershipCounts = new Map();
+  for (const employee of knownEmployees) { const k=normalizeIdentityPart(employee.employee_code); ownershipCounts.set(k,(ownershipCounts.get(k)||0)+1); }
   const aliasesByCode = new Map((Array.isArray(codeAliases) ? codeAliases : [])
     .filter((alias) => alias.alias_code && alias.employee_code)
     .map((alias) => [normalizeIdentityPart(alias.alias_code), alias.employee_code]));
@@ -670,6 +682,9 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
       .map((employee) => normalizeIdentityPart(employee.employee_code))
       .filter(Boolean)
   );
+  // Reserve real codes from the entire workbook, plus aliases, before generating placeholders.
+  for (const row of worksheetRows) if (!isPlaceholderEmployeeCode(row.employee_code)) usedEmployeeCodes.add(normalizeIdentityPart(row.employee_code));
+  for (const key of aliasesByCode.keys()) usedEmployeeCodes.add(key);
   const existingPlaceholderEmployees = new Map();
 
   (Array.isArray(allEmployees) ? allEmployees : []).forEach((employee) => {
@@ -681,7 +696,8 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
     }
   });
 
-  for (const row of worksheetRows) {
+  for (const sourceRow of worksheetRows) {
+    const row = { ...sourceRow };
     let error = null;
     
     let rawCode = String(row.employee_code || "").trim();
@@ -710,7 +726,13 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
     } else {
         const normalizedCode = normalizeIdentityPart(rawCode);
         const aliasCode = aliasesByCode.get(normalizedCode);
-        const exactEmployee = employeesByCode.get(normalizedCode);
+        const canonicalKey = normalizeIdentityPart(aliasCode || rawCode);
+        if ((ownershipCounts.get(canonicalKey) || 0) > 1) {
+          validationErrors.push({ row:row.source_row || "-", employee_code:rawCode, employee_name:row.employee_name || "-", reason:"CRITICAL AUDIT FAILURE: This employee code has multiple saved owners. Source ownership must be verified before importing." });
+          invalidWorksheetRows++;
+          continue;
+        }
+        const exactEmployee = employeesByCode.get(canonicalKey);
         const incomingName = normalizeIdentityField(row.employee_name);
         const incomingFather = normalizeIdentityField(row.father_name);
         const incomingMobile = normalizeIdentityField(row.mobile_number);
@@ -719,13 +741,7 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
           && (!incomingFather || normalizeIdentityField(match.father_name) === incomingFather)
           && (!incomingMobile || normalizeIdentityField(match.mobile_number) === incomingMobile));
         if (incomingName && (incomingFather || incomingMobile)) {
-          identityCandidates = (Array.isArray(allEmployees) ? allEmployees : []).filter((employee) => {
-            if (!employee.employee_code || normalizeIdentityPart(employee.employee_code) === normalizedCode) return false;
-            if (normalizeIdentityField(employee.employee_name) !== incomingName) return false;
-            const fatherMatches = incomingFather && normalizeIdentityField(employee.father_name) === incomingFather;
-            const mobileMatches = incomingMobile && normalizeIdentityField(employee.mobile_number) === incomingMobile;
-            return Boolean(fatherMatches || mobileMatches);
-          });
+          identityCandidates = (employeesByName.get(incomingName) || []).filter(employee => employee.employee_code && employee !== exactEmployee && possibleSamePerson(employee, row));
         }
         const provenanceEmployee = !aliasCode
           ? (Array.isArray(allEmployees) ? allEmployees : []).find((employee) => {
@@ -753,24 +769,28 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
           linkedExisting = employeesByCode.get(normalizeIdentityPart(resolvedIdentity.employee_code));
           row.employee_code = linkedExisting.employee_code;
           row.employee_name = linkedExisting.employee_name || row.employee_name;
-          row.father_name = row.father_name || linkedExisting.father_name || '';
-          row.mobile_number = row.mobile_number || linkedExisting.mobile_number || '';
-          identityCandidates = [];
-        } else if (aliasCode) {
-          row.employee_code = aliasCode;
-          linkedExisting = employeesByCode.get(normalizeIdentityPart(aliasCode)) || null;
+          row.father_name = linkedExisting.father_name || row.father_name || '';
+          row.mobile_number = linkedExisting.mobile_number || row.mobile_number || '';
           identityCandidates = [];
         } else if (exactEmployee && (codeConflictFields.length || conflictingHistoryNames.length)) {
-          row.employee_code = exactEmployee.employee_code;
+          // Keep the actual incoming code for review, including a conflicting alias.
+          row.employee_code = rawCode;
           identityCodeConflict = true;
           if (conflictingHistoryNames.length && !codeConflictFields.some(([label]) => label === 'employee name')) codeConflictFields.push(['employee name', conflictingHistoryNames.join(', '), row.employee_name]);
-          hasAlternateIdentityCandidate = identityCandidates.some((employee) => Number(employee.id) !== Number(exactEmployee.id));
-          identityCandidates = [exactEmployee, ...identityCandidates.filter((employee) => Number(employee.id) !== Number(exactEmployee.id))];
+          hasAlternateIdentityCandidate = identityCandidates.some((employee) => normalizeIdentityPart(employee.employee_code) !== normalizeIdentityPart(exactEmployee.employee_code));
+          identityCandidates = [exactEmployee, ...identityCandidates.filter((employee) => normalizeIdentityPart(employee.employee_code) !== normalizeIdentityPart(exactEmployee.employee_code))];
+        } else if (aliasCode && exactEmployee) {
+          row.employee_code = exactEmployee.employee_code;
+          linkedExisting = exactEmployee;
+          row.employee_name = exactEmployee.employee_name || row.employee_name;
+          row.father_name = row.father_name || exactEmployee.father_name || "";
+          row.mobile_number = row.mobile_number || exactEmployee.mobile_number || "";
+          identityCandidates = [];
         } else if (provenanceEmployee && !exactIdentityMatch) {
           row.employee_code = provenanceEmployee.employee_code;
           linkedExisting = provenanceEmployee;
           identityCandidates = [];
-        } else if (exactEmployee && (exactIdentityMatch || !identityCandidates.length)) {
+        } else if (exactEmployee && (exactIdentityMatch || !identityCandidates.length || !exactEmployee.id)) {
           row.employee_code = exactEmployee.employee_code;
           linkedExisting = exactEmployee;
           // The employee row is authoritative for identity fields. Keep the
@@ -800,7 +820,7 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
       continue;
     }
 
-    const internalId = buildEmployeeIdentity(row.employee_code, row.employee_name, row.father_name);
+    const internalId = normalizeIdentityPart(row.employee_code);
     
     const shouldStageIdentity = !isPlaceholder && !linkedExisting && identityCandidates.length > 0;
 
@@ -817,8 +837,24 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
           status: "Active",
           hasItems: false
         });
+        // A newly accepted employee is a candidate for the next row in this workbook.
+        if (!employeesByCode.has(internalId)) {
+          const provisional = uniqueEmployeeMap.get(internalId);
+          employeesByCode.set(internalId, provisional);
+          knownEmployees.push(provisional);
+          indexName(provisional);
+        }
+    } else if (!shouldStageIdentity) {
+        const record = uniqueEmployeeMap.get(internalId);
+        for (const field of ["employee_name", "father_name", "mobile_number", "designation", "unit", "godown"]) {
+          if (!record[field] && row[field]) record[field] = row[field];
+        }
     }
 
+    if (!String(row.unit || "").trim()) {
+      missingUnitRows++;
+      validationErrors.push({ row: row.source_row || "-", employee_code: row.employee_code || "-", employee_name: row.employee_name || "-", severity: "warning", reason: "Unit missing — record retained; assign the correct unit in Employees before approving a deduction." });
+    }
     const rowIssues = [];
     const items = Array.isArray(row.items) ? row.items : [];
     let rowHasItems = false;
@@ -848,8 +884,9 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
     }
 
     if (shouldStageIdentity) {
-        const candidateIds = identityCandidates.map((employee) => Number(employee.id)).filter(Number.isFinite).sort((a, b) => a - b);
-        const reviewKey = `${normalizeIdentityPart(row.employee_code)}|${normalizeIdentityField(row.employee_name)}|${normalizeIdentityField(row.father_name)}|${normalizeIdentityField(row.mobile_number)}|${normalizeIdentityField(row.designation)}|${candidateIds.join(',')}`;
+        const candidateIds = identityCandidates.map((employee) => Number(employee.id)).filter(id => Number.isInteger(id) && id > 0).sort((a, b) => a - b);
+        const candidateCodes = [...new Set(identityCandidates.map(employee => normalizeIdentityPart(employee.employee_code)))].sort();
+        const reviewKey = `${normalizeIdentityPart(row.employee_code)}|${normalizeIdentityField(row.employee_name)}|${normalizeIdentityField(row.father_name)}|${normalizeIdentityField(row.mobile_number)}|${normalizeIdentityField(row.designation)}|${candidateCodes.join(',')}`;
         let identityCase = identityReviewMap.get(reviewKey);
         if (!identityCase) {
           const normalizedIncomingFather = normalizeIdentityField(row.father_name);
@@ -872,6 +909,7 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
               alternate_identity_candidate: hasAlternateIdentityCandidate,
             },
             candidate_employee_ids: candidateIds,
+            candidate_employee_codes: candidateCodes,
             reason: identityCodeConflict
               ? `Employee code ${row.employee_code} is already assigned to ${identityCandidates[0].employee_name}; incoming ${conflictingIdentityFields.join(', ')} conflict${conflictingHistoryNames.length ? ` with distribution history names ${[...new Set(conflictingHistoryNames)].join(', ')}` : ''}. Confirm the identity before processing these distributions.`
               : `Same normalized employee name and ${fatherMatches ? 'father name' : 'mobile number'}; unit is supporting context only.`,
@@ -890,9 +928,6 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
         generatedIssues += rowIssues.length;
     } else if (rowHasItems) {
         uniqueEmployeeMap.get(internalId).hasItems = true;
-        if (!row.unit) {
-          reviews.push({ employee_code: row.employee_code || "", employee_name: row.employee_name || "", unit: "", reason: "Unit Missing" });
-        }
         validIssues.push(...rowIssues);
         generatedIssues += rowIssues.length;
     }
@@ -936,7 +971,21 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
       employeesWithItems,
       employeesWithZeroItems,
       employeeIdentityReviewCount: identityReviewMap.size,
+      missingUnitRows,
     },
+  };
+}
+
+function skippedDuplicateImportSummary(summary) {
+  return {
+    ...summary,
+    duplicate: true, duplicateAsNew: false,
+    inserted: 0, updated: 0,
+    skipped: summary.totalWorksheetRows || summary.totalRows || 0,
+    insertedDistributions: 0, updatedDistributions: 0,
+    newDistributionCount: 0, changedDistributionCount: 0,
+    skippedDuplicateDistributions: Number(summary.generatedIssues || 0),
+    employeeIdentityReviewCount: 0, generatedReviews: 0,
   };
 }
 
@@ -951,21 +1000,20 @@ function importWorkbook(filePath, db, options = {}) {
   const summary = { ...parsed.summary, ...validated.stats };
   const forceDuplicateAsNew = Boolean(options?.forceDuplicateAsNew);
 
+  // The hash describes the original parsed worksheet, not the current edited
+  // database. A completed batch must never be replayed implicitly.
+  if (!forceDuplicateAsNew && summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)) {
+    if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(summary.importHash, summary.detectedItems || []);
+    // Preserve the existing catalog/queue refresh without replaying source rows.
+    if (typeof db.recalculateReviews === 'function') db.recalculateReviews();
+    return skippedDuplicateImportSummary(summary);
+  }
+
   if (validated.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
       throw new Error(validated.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
   }
 
   const reconciliation = db.previewUniformIssueReconciliation(validated.validIssues, summary.filePath);
-  if (!forceDuplicateAsNew && summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)
-      && !(validated.employeeIdentityReviews || []).length
-      && reconciliation.inserts.length === 0 && reconciliation.reconciliationCases.length === 0) {
-    if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(summary.importHash, summary.detectedItems || []);
-    // Re-evaluate persisted distributions on duplicate imports too. The
-    // authoritative recalculator is idempotent and can repair stale queues.
-    if (typeof db.recalculateReviews === 'function') db.recalculateReviews();
-    return { ...summary, duplicate: true, inserted: 0, updated: 0, skipped: summary.totalWorksheetRows || summary.totalRows || 0 };
-  }
-
   const reconciliationActions = options?.reconciliationActions || {};
   const approvedReconciliation = db.validateUniformIssueReconciliation(validated.validIssues, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: summary.filePath });
   summary.newDistributionCount = reconciliation.inserts.length;
@@ -1004,7 +1052,7 @@ function importWorkbook(filePath, db, options = {}) {
   for (const employeeCode of distributionStats.affectedEmployeeCodes) db.recalculateReviewsForEmployee(employeeCode);
 
   summary.durationMs = Date.now() - start;
-  summary.failedCount = validated.validationErrors.length;
+  summary.failedCount = validated.validationErrors.filter(e => e.severity !== "warning").length;
   summary.duplicateCount = summary.duplicateWorksheetRows || 0;
   if (typeof db.completeImport === 'function') db.completeImport(importId, summary);
   
@@ -1018,10 +1066,10 @@ function importWorkbook(filePath, db, options = {}) {
   console.log(`Distribution Records Updated: ${distributionStats.updated}`);
   console.log(`Unchanged Distribution Records Skipped: ${distributionStats.skippedUnchanged}`);
   console.log(`Review Records Created: ${summary.generatedReviews}`);
-  if (validated.validationErrors.length) console.log(`Validation Errors: ${validated.validationErrors.length}`);
+  if (validated.validationErrors.length) console.log(`Validation Errors: ${validated.validationErrors.filter(e => e.severity !== "warning").length}`);
   console.log("PASS\n");
   
   return summary;
 }
 
-module.exports = { parseIssuePeriod, parseCandidate, inspectWorkbook, importWorkbook, buildValidatedImport, buildEmployeeIdentity };
+module.exports = { parseIssuePeriod, parseCandidate, inspectWorkbook, importWorkbook, buildValidatedImport, buildEmployeeIdentity, skippedDuplicateImportSummary };
