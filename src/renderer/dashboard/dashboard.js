@@ -139,11 +139,11 @@ function renderItemsAndPoliciesResetStep(step) {
 
   if (step === 1) {
     title.textContent = "Reset Items & Policies";
-    message.textContent = "This will permanently delete every Inventory Item and every Unit Policy. Annual Item Entitlements and Actual Item Prices will be kept.\n\nOperational employee data will NOT be deleted.";
+    message.textContent = "This will permanently delete inventory items, unit policies and annual free quantity policies. Actual item prices will be kept.\n\nOperational employee data will NOT be deleted.";
     confirmButton.textContent = "Continue";
   } else if (step === 2) {
     title.textContent = "Final Warning";
-    message.textContent = "After deleting inventory items and unit policies, Annual Item Entitlements and Actual Item Prices will remain saved.\n\nAutomatic entitlement calculations may stop until new master data is created.\n\nOnly continue if you are preparing the application for a new company.";
+    message.textContent = "Inventory items, unit policies and annual free quantity policies will be deleted. Actual item prices and operational history will remain saved.\n\nAnnual free quantities and unit policies must be configured again as needed.\n\nOnly continue if you are preparing the application for a new company.";
     confirmButton.textContent = "I Understand";
   } else {
     title.textContent = "Type To Confirm";

@@ -1007,7 +1007,6 @@ tbody tr:hover { background: rgba(212, 175, 55, .055); }
 #content_analytics_monthly, #content_analytics_yearly, #content_analytics_unit, #content_analytics_item,
 #content_analytics_employee, #content_analytics_payroll_summary, #content_analytics_detailed_report { min-width: 0; }
 #history .two-col { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
-#reset .two-col { gap: 14px; }
 
 @media (max-width: 1100px) {
   body { grid-template-columns: 232px minmax(0,1fr); }
@@ -1024,7 +1023,7 @@ tbody tr:hover { background: rgba(212, 175, 55, .055); }
   #issues .mini-stats { grid-template-columns: 1fr; }
   #policies .policy-browser { grid-template-columns: minmax(0,1fr); }
   #held_records .stats { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
-  #history .two-col, #reset .two-col { grid-template-columns: minmax(0,1fr); }
+  #history .two-col { grid-template-columns: minmax(0,1fr); }
   .modal-backdrop { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1878,3 +1877,27 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 #policies .rules-missing-rates > summary span { margin-left: 12px; overflow-wrap: anywhere; }
 #policies .rules-missing-rates[open] > summary { margin-bottom: 12px; }
 #policies .rules-missing-rates:not([open]) > :not(summary) { display: none; }
+
+/* Data Management: distinct backup and destructive actions, with support details below. */
+#reset .data-management-panel { padding: 18px 22px; }
+#reset .data-management-panel > h3 { margin: 0 0 10px; }
+#reset .data-danger-panel { border-color: rgba(227, 38, 54, .32); }
+#reset .data-section-note { color: var(--muted); margin: 0 0 10px; font-size: 13px; }
+#reset .data-action-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: 14px 24px; padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+#reset .data-action-row:last-child { padding-bottom: 0; }
+#reset .data-action-row h4 { margin: 0 0 5px; }
+#reset .data-action-row p { color: var(--muted); margin: 0; font-size: 13px; line-height: 1.5; }
+#reset .data-action-row > button { min-width: 200px; white-space: normal; }
+#reset .data-action-row .check-row { margin: 10px 0 0; align-items: center; font-size: 13px; font-weight: 600; }
+#reset .check-row input { width: auto; min-height: 0; flex: 0 0 auto; margin: 0; }
+#reset .data-management-support { padding: 12px 18px; }
+#reset .data-management-support:not([open]) > :not(summary) { display: none; }
+#reset .data-management-support #dbPath { user-select: text; }
+@media (max-width: 850px) {
+  #reset .data-action-row { grid-template-columns: minmax(0, 1fr); }
+  #reset .data-action-row > button { min-width: 0; justify-self: start; }
+}
