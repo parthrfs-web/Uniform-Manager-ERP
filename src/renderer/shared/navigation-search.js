@@ -17,7 +17,7 @@
     import: ["excel", "workbook", "upload", "spreadsheet"],
     employees: ["staff", "personnel", "people"],
     issues: ["distribution register", "distribution", "uniform issue", "issued", "register"],
-    policies: ["entitlements", "actual prices", "entitlement", "policy", "annual policy", "unit policy"],
+    policies: ["entitlements", "actual prices", "entitlement", "policy", "annual policy", "unit policy", "deduction rate", "salary deduction rate", "free quantity", "missing rates"],
     review: ["review queue", "reviews", "excess", "pending", "decision"],
     held_records: ["held records", "hold", "held", "on hold"],
     deductions: ["payroll register", "payroll", "salary", "deduction", "recovery"],
@@ -45,10 +45,8 @@
   }
 
   function getSection(button) {
-    let sibling = button.previousElementSibling;
-    while (sibling && !sibling.classList.contains("nav-header")) sibling = sibling.previousElementSibling;
-    if (sibling) return sibling.textContent.trim();
-    return button.classList.contains("danger-nav") ? "Settings" : "Workspace";
+    const heading = button.closest("details.nav-group")?.querySelector("summary");
+    return heading?.textContent.trim() || "Workspace";
   }
 
   function buildPageIndex() {
@@ -108,8 +106,7 @@
   }
 
   function renderResults() {
-    // The boot process injects a few functional routes asynchronously; rebuild
-    // from the live sidebar whenever search is opened or refined.
+    // Index all destinations, including those in collapsed navigation groups.
     buildPageIndex();
     const query = input.value.trim().toLocaleLowerCase();
     if (!query) {
@@ -169,6 +166,11 @@
     filteredPages = [];
     if (reportMode) setView(reportMode);
     else destination.click();
+    if (route === "policies" && typeof selectRulesTab === "function") {
+      if (/actual.*price/.test(query)) selectRulesTab("prices");
+      else if (/deduction rate|missing rate|unit policy|bulk update/.test(query)) selectRulesTab("rates");
+      else if (/annual|entitlement|free quantity/.test(query)) selectRulesTab("free");
+    }
     input.blur();
   }
 
@@ -215,6 +217,5 @@
 
   window.addEventListener("DOMContentLoaded", () => {
     buildPageIndex();
-    // The app boot callback installs dynamic sidebar destinations before this one.
   });
 })();

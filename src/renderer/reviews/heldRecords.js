@@ -25,8 +25,6 @@ function heldMonthLabel(month) {
 
 function filteredHeldRecords() {
   const employee = document.getElementById('heldSearchEmployee')?.value.trim().toLowerCase() || '';
-  const unitSearch = document.getElementById('heldSearchUnit')?.value.trim().toLowerCase() || '';
-  const itemSearch = document.getElementById('heldSearchItem')?.value.trim().toLowerCase() || '';
   const fy = document.getElementById('heldFilterYear')?.value || '';
   const month = document.getElementById('heldFilterMonth')?.value || '';
   const unit = document.getElementById('heldFilterUnit')?.value || '';
@@ -34,8 +32,6 @@ function filteredHeldRecords() {
   const status = document.getElementById('heldFilterStatus')?.value || '';
   return heldRecordsCache.filter((record) => {
     if (employee && !`${record.employee_code} ${record.employee_name}`.toLowerCase().includes(employee)) return false;
-    if (unitSearch && !String(record.unit || '').toLowerCase().includes(unitSearch)) return false;
-    if (itemSearch && !String(record.item_name || '').toLowerCase().includes(itemSearch)) return false;
     if (fy && heldFinancialYear(record) !== fy) return false;
     if (month && String(record.issue_month || '') !== month) return false;
     if (unit && String(record.unit || '') !== unit) return false;
@@ -52,16 +48,15 @@ function renderHeldRecords() {
   document.getElementById('heldSummaryEmployees').textContent = String(new Set(records.map((row) => row.employee_code)).size);
   document.getElementById('heldSummaryUnits').textContent = String(new Set(records.map((row) => String(row.unit || '').trim().toLowerCase()).filter(Boolean)).size);
 
-  const rows = records.map((row, index) => `
+  const rows = records.map((row) => `
     <tr>
-      <td>${index + 1}</td><td>${escapeHtml(row.employee_code)}</td><td>${escapeHtml(row.employee_name)}</td>
+      <td>${escapeHtml(row.employee_code)}</td><td>${escapeHtml(row.employee_name)}</td>
       <td>${escapeHtml(row.unit || '-')}</td><td>${escapeHtml(row.item_name)}</td><td>${escapeHtml(heldPeriod(row) || '-')}</td>
-      <td>${Number(row.original_excess_qty || 0)}</td><td class="text-red">${Number(row.deducted_quantity || 0)}</td>
-      <td class="text-green">${Number(row.waived_quantity || 0)}</td><td class="text-blue"><strong>${Number(row.held_quantity || 0)}</strong></td>
-      <td>${escapeHtml(row.hold_event_reason || row.hold_reason || '-')}</td><td>${row.hold_date ? escapeHtml(String(row.hold_date).split('T')[0]) : (row.reviewed_at ? escapeHtml(String(row.reviewed_at).split('T')[0]) : '-')}</td>
-      <td><div class="row-actions"><button type="button" class="secondary" data-held-view="${row.review_id}:${row.item_id}">View Details</button><button type="button" class="secondary" data-held-review="${row.review_id}:${row.item_id}">Review Now</button><button type="button" class="primary" data-held-resolve="${row.review_id}:${row.item_id}">Resolve Hold</button></div></td>
+      <td class="text-blue"><strong>${Number(row.held_quantity || 0)}</strong></td>
+      <td>${escapeHtml(row.hold_event_reason || row.hold_reason || '-')}</td>
+      <td><div class="row-actions"><button type="button" class="secondary" data-held-view="${row.review_id}:${row.item_id}">Details</button><button type="button" class="secondary" data-held-review="${row.review_id}:${row.item_id}">Review Now</button><button type="button" class="primary" data-held-resolve="${row.review_id}:${row.item_id}">Resolve Hold</button></div></td>
     </tr>`).join('');
-  document.getElementById('heldRecordsRows').innerHTML = rows || '<tr><td colspan="13" class="empty">No held records match these filters.</td></tr>';
+  document.getElementById('heldRecordsRows').innerHTML = rows || '<tr><td colspan="8" class="empty">No held records match these filters.</td></tr>';
 }
 
 window.loadHeldRecordsPage = async function() {
@@ -84,13 +79,14 @@ window.loadHeldRecordsPage = async function() {
   }
 };
 
-['heldSearchEmployee', 'heldSearchUnit', 'heldSearchItem', 'heldFilterYear', 'heldFilterMonth', 'heldFilterUnit', 'heldFilterItem', 'heldFilterStatus'].forEach((id) => {
+['heldSearchEmployee', 'heldFilterYear', 'heldFilterMonth', 'heldFilterUnit', 'heldFilterItem', 'heldFilterStatus'].forEach((id) => {
   document.addEventListener('input', (event) => { if (event.target.id === id) renderHeldRecords(); });
   document.addEventListener('change', (event) => { if (event.target.id === id) renderHeldRecords(); });
 });
 
-document.getElementById('heldClearFilters')?.addEventListener('click', () => {
-  ['heldSearchEmployee', 'heldSearchUnit', 'heldSearchItem', 'heldFilterYear', 'heldFilterMonth', 'heldFilterUnit', 'heldFilterItem', 'heldFilterStatus'].forEach((id) => { const input = document.getElementById(id); if (input) input.value = ''; });
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('#heldClearFilters')) return;
+  ['heldSearchEmployee', 'heldFilterYear', 'heldFilterMonth', 'heldFilterUnit', 'heldFilterItem', 'heldFilterStatus'].forEach((id) => { const input = document.getElementById(id); if (input) input.value = ''; });
   renderHeldRecords();
 });
 
@@ -140,7 +136,7 @@ window.showHeldRecordDetails = function(row, review, child) {
       <div><small>Distribution Date</small><br><strong>${escapeHtml(child.issue_date || '-')}</strong></div>
       <div><small>Hold Date</small><br><strong>${escapeHtml(row.hold_date || row.reviewed_at || '-')}</strong></div>
     </div>
-    <div style="margin-top:16px;"><small>Hold Reason</small><div>${escapeHtml(row.hold_reason || 'Not recorded')}</div></div>
+    <div style="margin-top:16px;"><small>Hold Reason</small><div>${escapeHtml(row.hold_event_reason || row.hold_reason || 'Not recorded')}</div></div>
     <div style="margin-top:12px;"><small>Distribution Remarks</small><div>${escapeHtml(child.issue_remarks || 'Not recorded')}</div></div>
     <div style="margin-top:12px;"><small>Hold / Re-review History</small><div>${(child.hold_history || []).map((entry) => `${escapeHtml(entry.event_type)} · ${Number(entry.quantity)} · ${escapeHtml(entry.created_at || '')}${entry.reason ? ` · ${escapeHtml(entry.reason)}` : ''}`).join('<br>') || 'Not recorded'}</div></div>`;
   document.getElementById('heldDetailsModal').classList.add('show');
@@ -161,7 +157,8 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-close-held-modal]')) event.target.closest('.modal-backdrop')?.classList.remove('show');
 });
 
-document.getElementById('heldResolveForm')?.addEventListener('submit', async (event) => {
+document.addEventListener('submit', async (event) => {
+  if (event.target.id !== 'heldResolveForm') return;
   event.preventDefault();
   const decision = event.submitter?.dataset.heldDecision;
   const reviewId = Number(document.getElementById('heldResolveReviewId').value);

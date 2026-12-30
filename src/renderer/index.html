@@ -21,38 +21,47 @@
           <img src="assets/logo.png" alt="Company Logo" />
         </div>
         <div class="brand">
-          <!-- Keep typography but update the second line -->
           <span class="brand-title">Uniform Manager</span>
-          <span class="brand-subtitle">Uniform operations</span>
         </div>
       </div>
 
-      <nav class="sidebar-section-middle">
-        <div class="nav-header">Workspace</div>
-        <button class="nav-button" data-view="dashboard">Dashboard</button>
-        <button class="nav-button" data-view="import">Import Excel</button>
-        <button class="nav-button" data-view="employees">Employees</button>
-        <button class="nav-button" data-view="issues">Uniform Records</button>
-        <button class="nav-button" data-view="policies">Rules &amp; Prices</button>
-        <button class="nav-button" data-view="review">Pending Approvals</button>
-        <button class="nav-button" data-view="deductions">Salary Deductions</button>
-        
-        <div class="nav-header">Analytics Reports</div>
-        <button class="nav-button" data-view="analytics_monthly">Uniform Report</button>
-        <!-- FIXED: Replaced <a> tag with proper nav-button for consistent styling and routing -->
-        <button class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
-        <button class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
+      <nav class="sidebar-section-middle" aria-label="Application navigation">
+        <details class="nav-group" open>
+          <summary class="nav-header">Core</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="dashboard">Dashboard</button>
+            <button type="button" class="nav-button" data-view="import">Import Excel</button>
+            <button type="button" class="nav-button" data-view="review">Pending Approvals</button>
+            <button type="button" class="nav-button" data-view="held_records">On Hold</button>
+            <button type="button" class="nav-button" data-view="deductions">Salary Deductions</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Reports</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="analytics_monthly">Uniform Report</button>
+            <button type="button" class="nav-button" data-view="analytics_payroll_summary">Deduction Report</button>
+            <button type="button" class="nav-button" data-view="analytics_detailed_report">Detailed Report</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Employee Records</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="employees">Employees</button>
+            <button type="button" class="nav-button" data-view="employee_identity_reviews">Duplicate Employees</button>
+            <button type="button" class="nav-button" data-view="issues">Uniform Records</button>
+            <button type="button" class="nav-button" data-view="correction">Make Corrections</button>
+            <button type="button" class="nav-button" data-view="correction_history">Change History</button>
+          </div>
+        </details>
+        <details class="nav-group">
+          <summary class="nav-header">Settings</summary>
+          <div class="nav-group-items">
+            <button type="button" class="nav-button" data-view="policies">Rules &amp; Prices</button>
+            <button type="button" class="nav-button danger-nav" data-view="reset">Data Management</button>
+          </div>
+        </details>
       </nav>
-
-      <div class="sidebar-section-bottom">
-        <nav>
-          <button class="nav-button danger-nav" data-view="reset">Data Management</button>
-        </nav>
-        <div class="db-box">
-          <span>Local database</span>
-          <strong id="dbPath">Loading...</strong>
-        </div>
-      </div>
 
     </aside>
 
@@ -60,7 +69,7 @@
       <header class="topbar">
         <div>
           <h2 id="viewTitle">Dashboard</h2>
-          <p id="viewSubtitle">Import employee master data and keep it locally on this PC.</p>
+          <p id="viewSubtitle"></p>
         </div>
         <div class="global-nav-search" id="globalNavSearch">
           <label class="sr-only" for="globalNavSearchInput">Search application pages</label>
@@ -81,119 +90,31 @@
 
         <svg class="dashboard-icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <symbol id="dash-icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.7 3.2-5.5 7.5-5.5s6.8 1.8 7.5 5.5"/></symbol>
-          <symbol id="dash-icon-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-3.4 2.5-5 6-5s5.5 1.6 6 5M16 5.5a3 3 0 0 1 0 5.8M17 15c2.2.5 3.5 2.1 4 5"/></symbol>
-          <symbol id="dash-icon-box" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9"/></symbol>
           <symbol id="dash-icon-alert" viewBox="0 0 24 24"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></symbol>
           <symbol id="dash-icon-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 10h8M8 14h8M8 18h5"/></symbol>
-          <symbol id="dash-icon-hold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8v8m4-8v8"/></symbol>
-          <symbol id="dash-icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16.5 9"/></symbol>
           <symbol id="dash-icon-rupee" viewBox="0 0 24 24"><path d="M5 4h14M5 8h14M7 4c5 0 7 1.5 7 4s-2 4-7 4h-2l9 8"/></symbol>
-          <symbol id="dash-icon-import" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M4 14v6h16v-6"/></symbol>
-          <symbol id="dash-icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h2m4 0h2m-8 3h2"/></symbol>
-          <symbol id="dash-icon-units" viewBox="0 0 24 24"><path d="M3 21V6l9-3 9 3v15M3 10h18M8 10v11m8-11v11M6 21h12"/></symbol>
-          <symbol id="dash-icon-item" viewBox="0 0 24 24"><path d="M4 8 12 3l8 5-8 5-8-5Z"/><path d="M4 8v9l8 4 8-4V8M12 13v8"/></symbol>
-          <symbol id="dash-icon-policy" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 12h8m-8 4h8"/></symbol>
-          <symbol id="dash-icon-trend" viewBox="0 0 24 24"><path d="M3 18 9 12l4 3 8-9M15 6h6v6"/></symbol>
-          <symbol id="dash-icon-chart" viewBox="0 0 24 24"><path d="M4 20V4m0 16h17M8 16v-4m5 4V7m5 9v-7"/></symbol>
         </svg>
-
-        <section class="dashboard-hero" aria-label="Uniform operations dashboard">
-          <div class="dashboard-intro">
-            <span class="eyebrow">UNIFORM OPERATIONS</span>
-            <h3>Operational overview</h3>
-            <p>Monitor workforce distribution, entitlement reviews, and payroll recovery from one place.</p>
-          </div>
-          <div class="dashboard-actions" aria-label="Quick actions">
-            <span class="dashboard-action-label">Start or review work</span>
-            <button class="secondary" onclick="setView('import')"><span aria-hidden="true">⇧</span> Import Excel</button>
-            <button class="secondary" onclick="setView('review')"><span aria-hidden="true">✓</span> Pending Approvals</button>
-          </div>
-        </section>
 
         <div class="stats dashboard-stats" id="dashboardStats">
           <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-user"/></svg></span><span>Active Employees</span></div><strong id="dashActiveEmployees">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-people"/></svg></span><span>Total Employees</span></div><strong id="dashTotalEmployees">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-box"/></svg></span><span>Distribution Records</span></div><strong id="dashDistRows">0</strong></article>
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Employees with Excess</span></div><strong id="dashExcessEmployees">0</strong></article>
-          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-clipboard"/></svg></span><span>Pending Reviews</span></div><strong id="dashPendingReviews">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-chart"/></svg></span><span>Total Reviews</span></div><strong id="dashTotalReviews">0</strong></article>
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-hold"/></svg></span><span>Held Cases</span></div><strong id="dashHeldCases">0</strong></article>
-          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-check"/></svg></span><span>Waived Cases</span></div><strong id="dashWaivedCases">0</strong></article>
-          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Deducted Cases</span></div><strong id="dashDeductedCases">0</strong></article>
-          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Recovered Amount</span></div><strong id="dashRecovered">Rs. 0.00</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-import"/></svg></span><span>Today's Imports</span></div><strong id="dashTodayImports">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-calendar"/></svg></span><span>This Month's Imports</span></div><strong id="dashMonthImports">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-units"/></svg></span><span>Units / Clients</span></div><strong id="dashUnits">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-item"/></svg></span><span>Inventory Items</span></div><strong id="dashInventoryItems">0</strong></article>
-          <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-policy"/></svg></span><span>Policies Configured</span></div><strong id="dashPolicies">0</strong></article>
+          <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-clipboard"/></svg></span><span>Pending Approvals</span></div><strong id="dashPendingReviews">0</strong></article>
+          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Missing Rates</span></div><strong id="dashMissingRates">0</strong><button id="dashFixRatesBtn" type="button" class="secondary" hidden onclick="setView('policies'); selectRulesTab('rates'); document.getElementById('missingRatesPanel').open = true; document.getElementById('missingRatesPanel').scrollIntoView({block:'start'})">Fix rates</button></article>
+          <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Total Salary Deduction</span></div><strong id="dashRecovered">Rs. 0.00</strong></article>
         </div>
 
-        <section class="dashboard-analytics" aria-label="Dashboard analytics">
-          <article class="panel dashboard-trend-panel">
-            <div class="section-heading"><div><span class="eyebrow">DISTRIBUTIONS</span><h3>Distribution Activity</h3><p>Issued quantity by recorded distribution month</p></div><span class="chart-period-label">12 latest active months</span></div>
-            <div id="dashboardDistributionChart" class="dashboard-chart" role="img" aria-label="Distribution activity chart"></div>
-          </article>
-          <article class="panel dashboard-review-panel">
-            <div class="section-heading"><div><span class="eyebrow">REVIEW OUTCOMES</span><h3>Review Quantity Breakdown</h3><p>Persisted quantities by decision</p></div></div>
-            <div id="dashboardReviewChart" class="dashboard-review-chart" role="img" aria-label="Review quantity breakdown"></div>
-          </article>
+        <section class="panel dashboard-approval-summary" aria-labelledby="dashboardApprovalHeading">
+          <h3 id="dashboardApprovalHeading">Approval Summary</h3>
+          <div class="stats dashboard-approval-stats">
+            <article><span>Deducted</span><strong class="text-red" id="dashDeductedCases">0</strong></article>
+            <article><span>Waived</span><strong class="text-green" id="dashWaivedCases">0</strong></article>
+            <article><span>On Hold</span><strong class="text-amber" id="dashHeldCases">0</strong></article>
+          </div>
         </section>
 
-        <div class="dashboard-lower-grid">
-          <aside class="dashboard-support-rail" aria-label="Recent data activity and quick actions">
-            <div class="panel dashboard-latest-import">
-              <div class="section-heading"><div><span class="eyebrow">DATA ACTIVITY</span><h3>Latest Import History</h3></div></div>
-              <div id="lastImport" class="empty">No workbook imported yet.</div>
-            </div>
-            <div class="panel dashboard-quick-actions">
-              <div class="section-heading"><div><span class="eyebrow">SHORTCUTS</span><h3>Quick Actions</h3></div></div>
-              <button class="dashboard-quick-action" type="button" onclick="setView('deductions')"><span class="quick-action-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span><strong>Salary Deductions</strong><small>View payroll deductions</small></span><b aria-hidden="true">›</b></button>
-              <button class="dashboard-quick-action" type="button" onclick="setView('analytics_monthly')"><span class="quick-action-icon"><svg><use href="#dash-icon-trend"/></svg></span><span><strong>Reports &amp; Analytics</strong><small>Explore operational reports</small></span><b aria-hidden="true">›</b></button>
-            </div>
-          </aside>
-
-        <div class="dashboard-overview-grid">
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Top 10 Units by Excess</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Unit</th><th>Excess Qty</th></tr></thead>
-                <tbody id="topUnitsExcess"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Most Issued Items</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Issued Qty</th></tr></thead>
-                <tbody id="topIssuedItems"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Top Employees by Recovery</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Employee</th><th>Recovered</th></tr></thead>
-                <tbody id="topEmployeesRecovery"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="panel flush">
-            <div class="panel-heading"><h3>Most Common Excess Items</h3></div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Pending Excess Qty</th></tr></thead>
-                <tbody id="topCommonExcess"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        </div>
+        <section class="panel dashboard-latest-import" aria-labelledby="dashboardLastImportHeading">
+          <h3 id="dashboardLastImportHeading">Last Excel Import</h3>
+          <div id="lastImport" class="empty">No workbook imported yet.</div>
+        </section>
       </section>
 
       <!-- Import View -->
@@ -233,9 +154,9 @@
       <!-- Distribution Register View -->
       <section class="view" id="issues">
         <div class="mini-stats">
-          <article><span>Shown Rows</span><strong id="distributionVisibleCount">0</strong><small>employee/month rows</small></article>
-          <article><span>Issued Entries</span><strong id="distributionEntryCount">0</strong><small>positive item quantities</small></article>
-          <article><span>Item Columns</span><strong id="distributionItemCount">0</strong><small>uniform item types</small></article>
+          <article><span>Records Shown</span><strong id="distributionVisibleCount">0</strong></article>
+          <article><span>Item Entries</span><strong id="distributionEntryCount">0</strong></article>
+          <article><span>Item Types</span><strong id="distributionItemCount">0</strong></article>
         </div>
         <div class="panel">
           <div class="panel-title-row">
@@ -246,6 +167,7 @@
               <button class="secondary" data-export="history">Export Excel</button>
             </div>
           </div>
+          <p class="muted uniform-records-legend">Item cells: issued / allowed quantity · 0 = none issued (when a policy exists) · No Policy = no allowance configured</p>
           <div class="table-wrap">
             <table id="issueMatrixTable">
               <thead id="issueMatrixHead"></thead>
@@ -274,46 +196,58 @@
 
       <!-- Data Management / Reset View -->
       <section class="view" id="reset">
-        <div class="panel" style="max-width: 760px; margin-bottom: 24px;">
-          <div class="panel-heading" style="padding: 0 0 16px 0;">
+        <div class="panel data-management-panel">
+          <h3>Backup &amp; Restore</h3>
+          <div class="data-action-row">
             <div>
-              <h3>Data Management</h3>
-              <p>Safely backup your entire system or restore from a previous backup file.</p>
+              <h4>Backup database</h4>
+              <p>Save a copy of the entire database to your PC.</p>
             </div>
+            <button id="backupDbBtn" class="primary" type="button">Backup Database</button>
           </div>
-          <div class="two-col">
-            <article style="padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #131922;">
-              <h4 style="margin: 0 0 8px;">Backup System</h4>
-              <p style="color: var(--muted); margin: 0 0 16px; font-size: 13px;">Save a copy of all employees, settings, and distribution history to your PC.</p>
-              <button id="backupDbBtn" class="primary" type="button" style="width: 100%;">Backup Database</button>
-            </article>
-            <article style="padding: 16px; border: 1px solid #69363c; border-radius: 8px; background: #2a1b20;">
-              <h4 style="margin: 0 0 8px; color: var(--red);">Restore System</h4>
-              <p style="color: var(--muted); margin: 0 0 16px; font-size: 13px;">Replace current data with a backup. Current data will be permanently lost.</p>
-              <button id="restoreDbBtn" class="danger" type="button" style="width: 100%;">Restore Database</button>
-            </article>
-            <article style="padding: 16px; border: 1px solid #69363c; border-radius: 8px; background: #2a1b20;">
-              <h4 style="margin: 0 0 8px; color: var(--red);">Delete Payroll Archive</h4>
-              <p style="color: var(--muted); margin: 0 0 16px; font-size: 13px;">Permanently delete saved payroll register archives only.</p>
-              <button id="deletePayrollArchiveBtn" class="danger" type="button" style="width: 100%;">Delete Payroll Archives</button>
-            </article>
-            <article style="padding: 16px; border: 1px solid #69363c; border-radius: 8px; background: #2a1b20;">
-              <h4 style="margin: 0 0 8px; color: var(--red);">Reset Items &amp; Policies</h4>
-              <p style="color: var(--muted); margin: 0 0 16px; font-size: 13px;">Clear inventory items, unit policies, and Annual Item Entitlements for a new company setup. Actual Item Prices and imported operational history are preserved.</p>
-              <button id="resetItemsAndPoliciesBtn" class="danger" type="button" style="width: 100%;">Reset Items &amp; Policies</button>
-            </article>
+          <div class="data-action-row">
+            <div>
+              <h4>Restore from backup</h4>
+              <p>Replaces all current database records and restarts the app. Back up first to avoid losing current data.</p>
+            </div>
+            <button id="restoreDbBtn" class="danger" type="button">Restore Database</button>
           </div>
         </div>
 
-        <div class="panel danger-zone">
-          <h3>Reset Imported Data</h3>
-          <p>This clears imported employees, distribution register rows, import history and review queue records. Unit policies, Annual Item Entitlements and Actual Item Prices are kept.</p>
-          <label class="check-row">
-            <input id="resetAcknowledge" type="checkbox" />
-            <span>I understand this will delete imported operational data from this PC.</span>
-          </label>
-          <button id="resetDataBtn" class="danger" type="button" disabled>Reset Imported Data</button>
+        <div class="panel data-management-panel data-danger-panel">
+          <h3>Danger Zone</h3>
+          <p class="data-section-note">These actions permanently delete data. Create a backup before continuing.</p>
+          <div class="data-action-row">
+            <div>
+              <h4>Delete payroll archives</h4>
+              <p>Deletes all saved payroll registers, including archived deductions, holds and waivers. Live records are kept.</p>
+            </div>
+            <button id="deletePayrollArchiveBtn" class="danger" type="button">Delete Payroll Archives</button>
+          </div>
+          <div class="data-action-row">
+            <div>
+              <h4>Reset items &amp; policies</h4>
+              <p>Deletes inventory items, unit policies and annual free quantities. Actual item prices and operational history are kept.</p>
+            </div>
+            <button id="resetItemsAndPoliciesBtn" class="danger" type="button">Reset Items &amp; Policies</button>
+          </div>
+          <div class="data-action-row">
+            <div>
+              <h4>Reset imported data</h4>
+              <p>Deletes employees, distributions, import history, review records and live deductions and waivers. Item settings, unit policies, annual free quantities and actual item prices are kept.</p>
+              <label class="check-row">
+                <input id="resetAcknowledge" type="checkbox" />
+                <span>I understand that imported operational data will be deleted from this PC.</span>
+              </label>
+            </div>
+            <button id="resetDataBtn" class="danger" type="button" disabled>Reset Imported Data</button>
+          </div>
         </div>
+
+        <details class="panel database-location data-management-support">
+          <summary>Database location (for support)</summary>
+          <p class="muted" id="dbPath">Loading...</p>
+        </details>
       </section>
 
       <!-- Review Queue View -->
@@ -326,7 +260,7 @@
           <div class="panel flush">
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Distribution Period</th><th>Pending Items</th><th>Total Pending Amount</th></tr></thead>
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Current Unit</th><th>Review Period</th><th>Pending Reviews</th><th>Potential Deduction</th><th>Action</th></tr></thead>
                 <tbody id="reviewStage1Rows"></tbody>
               </table>
             </div>
@@ -345,42 +279,30 @@
           </div>
 
           <div id="reviewStage2Content">
-            <div class="panel">
-              <div class="mini-stats" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px;">
-                <article><span>Employee Code</span><strong id="stg2Code">-</strong></article>
-                <article><span>Employee Name</span><strong id="stg2Name">-</strong></article>
-                <article><span>Current Unit</span><strong id="stg2Unit">-</strong></article>
-                <article><span>Distribution Period</span><strong id="stg2Month">-</strong></article>
-                <article><span>Pending Items</span><strong id="stg2Count">-</strong></article>
-                <article><span>Total Pending Amount</span><strong id="stg2Amount">-</strong></article>
+            <section class="panel approval-overview" aria-labelledby="approvalOverviewTitle">
+              <div class="approval-employee-heading">
+                <div>
+                  <h3 id="stg2Name">-</h3>
+                  <div class="approval-employee-meta"><span id="stg2Code">-</span><span>Current Unit: <strong id="stg2Unit">-</strong></span><span>Review Period: <strong id="stg2Month">-</strong></span></div>
+                </div>
               </div>
-            </div>
+              <h4 id="approvalOverviewTitle" class="sr-only">Approval Summary</h4>
+              <div class="mini-stats approval-overview-stats">
+                <article><span>Pending Reviews</span><strong id="sumCountPending" class="text-amber">0</strong></article>
+                <article><span>Completed Reviews</span><strong id="sumCountCompleted" class="text-green">0</strong></article>
+                <article><span>Estimated Deduction</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong></article>
+                <article><span>Approved Deduction</span><strong id="sumAmtTotal" class="text-green">₹0.00</strong></article>
+              </div>
+              <div id="stg2RateNote" class="review-notice review-notice--warning" role="status" hidden><strong class="review-notice-title"><span aria-hidden="true">!</span> Incomplete deduction estimate</strong><div id="stg2RateNoteText"></div></div>
+              <details class="approval-more-details">
+                <summary>More review details</summary>
+                <div class="stat-row"><span>Held Reviews</span><strong id="sumCountHeld">0</strong></div>
+                <div class="stat-row"><span>Deduction from Completed Reviews</span><strong id="sumAmtCompleted">₹0.00</strong></div>
+              </details>
+            </section>
 
             <h3 style="margin: 20px 0 16px 0;">Items for Approval</h3>
             <div id="reviewStage2Cards" style="display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));">
-            </div>
-
-            <h3 style="margin: 24px 0 16px 0;">Overall Financial Summary</h3>
-            <div class="panel flush" style="padding: 18px;">
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 40px;">
-                <div>
-                  <h4 style="margin: 0 0 12px 0; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px;">Items</h4>
-                  <div class="stat-row"><span>Pending</span><strong id="sumCountPending" class="text-amber">0</strong></div>
-                  <div class="stat-row"><span>Completed</span><strong id="sumCountCompleted" class="text-green">0</strong></div>
-                  <div class="stat-row"><span>Legacy Deducted</span><strong id="sumCountDeducted" class="text-red">0</strong></div>
-                  <div class="stat-row"><span>Legacy Waived</span><strong id="sumCountWaived" class="text-green">0</strong></div>
-                  <div class="stat-row"><span>Legacy Held</span><strong id="sumCountHeld" class="text-blue">0</strong></div>
-                </div>
-                <div>
-                  <h4 style="margin: 0 0 12px 0; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px;">Amounts</h4>
-                  <div class="stat-row"><span>Pending Amount</span><strong id="sumAmtPending" class="text-amber">₹0.00</strong></div>
-                  <div class="stat-row"><span>Completed Amount</span><strong id="sumAmtCompleted" class="text-green">₹0.00</strong></div>
-                  <div class="stat-row"><span>Legacy Deducted Amount</span><strong id="sumAmtDeducted" class="text-red">₹0.00</strong></div>
-                  <div class="stat-row" style="border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;">
-                    <span>Grand Total Resolved</span><strong id="sumAmtTotal" style="font-size: 16px;">₹0.00</strong>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -413,12 +335,13 @@
 
       <!-- Deductions & Payroll Register View -->
       <section class="view" id="deductions">
-        <div class="panel flush" style="padding: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; background: #131922;">
-          <div style="display: flex; align-items: center; gap: 16px;">
+        <div class="panel flush" style="padding: 18px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; background: #131922;">
+          <div>
              <h3 style="margin: 0;">Live Salary Deductions</h3>
+             <p class="muted" style="margin: 6px 0 0;">Export and archive include held and waived records.</p>
           </div>
           <div style="display: flex; gap: 10px;">
-             <button class="primary" onclick="openArchiveRegisterModal()">Archive Current Register</button>
+             <button type="button" class="primary" id="archiveLivePayrollBtn" onclick="openArchiveRegisterModal()" disabled>Archive Current Register</button>
              <button class="secondary" id="exportLivePayrollBtn" data-export="livePayroll" disabled>Export Excel</button>
           </div>
         </div>
@@ -430,34 +353,39 @@
 
       <!-- Policies / Entitlements View -->
       <section class="view" id="policies">
+          <div class="rules-tabs" role="tablist" aria-label="Rules and prices">
+            <button type="button" id="rulesTabFree" data-rules-tab="free" role="tab" aria-selected="true" aria-controls="rulesFreePanel">Free Quantities</button>
+            <button type="button" id="rulesTabRates" data-rules-tab="rates" role="tab" aria-selected="false" aria-controls="rulesRatesPanel" tabindex="-1">Deduction Rates</button>
+            <button type="button" id="rulesTabPrices" data-rules-tab="prices" role="tab" aria-selected="false" aria-controls="rulesPricesPanel" tabindex="-1">Actual Prices</button>
+          </div>
+          <div id="rulesFreePanel" data-rules-panel="free" role="tabpanel" aria-labelledby="rulesTabFree">
           <div class="panel review-mode-panel entitlement-section">
-            <div class="panel-heading"><div><h3>Pending Approvals Calculation Mode</h3><p>Choose which entitlement rules determine quantities available for review.</p></div></div>
+            <div class="panel-heading"><div><h3>Free Quantity Calculation</h3><p>Changing the mode recalculates pending reviews.</p></div></div>
             <form id="reviewCalculationModeForm" class="policy-form">
               <select id="reviewCalculationMode" name="mode" aria-label="Pending Approvals Calculation Mode">
-                <option value="item_annual">Item-wise Annual</option>
-                <option value="unit_wise">Unit-wise</option>
-                <option value="combined">Combined (Both)</option>
+                <option value="item_annual">Annual limit across all units</option>
+                <option value="unit_wise">Separate limit for each unit</option>
+                <option value="combined">Combined (annual and unit limits)</option>
               </select>
               <button class="primary" type="submit">Save and Recalculate</button>
               <span id="reviewCalculationModeStatus" class="review-mode-status"></span>
             </form>
           </div>
-          <div class="panel flush entitlement-section annual-entitlements-panel">
-            <div class="panel-heading"><div><h3>Annual Item Entitlements</h3><p>Set one allowed quantity per item and financial year, shared across all units.</p></div></div>
+          <div class="panel flush entitlement-section annual-entitlements-panel" id="annualLimitsPanel">
+            <div class="panel-heading"><div><h3>Annual Free Quantity</h3><p>Set how many of each item an employee receives free in a financial year, across all units.</p></div></div>
             <div class="annual-bulk-editor">
               <div class="annual-bulk-toolbar">
                 <label for="annualBulkFinancialYear">Financial Year</label>
                 <select id="annualBulkFinancialYear" aria-label="Annual policy financial year"></select>
-                <button id="annualBulkEditBtn" class="secondary" type="button">Bulk Edit / Bulk Quantity Update</button>
+                <button id="annualBulkEditBtn" class="secondary" type="button">Bulk Edit</button>
                 <button id="annualBulkDownloadBtn" class="secondary" type="button">Download CSV Template</button>
-                <button id="annualBulkUploadBtn" class="secondary" type="button">Upload CSV Quantities</button>
+                <button id="annualBulkUploadBtn" class="secondary" type="button">Upload CSV</button>
                 <input id="annualBulkCsvInput" type="file" accept=".csv,text/csv" hidden />
               </div>
               <p id="annualBulkStatus" class="muted" role="status">Select a financial year to view all recognized item limits.</p>
-              <p class="muted annual-bulk-hint">Search the recognized item catalog, stage quantities for this financial year, then save all changes together.</p>
             </div>
-            <details class="advanced-filters annual-manual-policy">
-              <summary>Individual Policy Entry and Policy Record Maintenance</summary>
+            <details class="advanced-filters annual-manual-policy" id="annualManualEntry">
+              <summary>Add / Edit Annual Policy</summary>
               <form id="annualPolicyForm" class="policy-form">
                 <input name="id" type="hidden" />
                 <input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required />
@@ -466,8 +394,95 @@
                 <button class="primary" type="submit">Save Annual Policy</button>
                 <button id="cancelAnnualPolicyEditBtn" class="secondary" type="button">Clear</button>
               </form>
-              <div class="table-wrap"><table><thead><tr><th>Item</th><th>Financial Year</th><th>Allowed Quantity</th><th>Status</th><th>Actions</th></tr></thead><tbody id="annualPolicyRows"></tbody></table></div>
             </details>
+            <div class="rules-annual-records">
+              <input id="annualPolicySearch" type="search" aria-label="Search annual policies" placeholder="Search items" />
+              <p class="muted rules-note">Unconfigured default rows have a zero allowance until updated. A missing policy is a separate state.</p>
+              <div class="table-wrap rules-record-scroll"><table><thead><tr><th>Item</th><th>Financial Year</th><th>Allowed Quantity</th><th>Status</th><th>Actions</th></tr></thead><tbody id="annualPolicyRows"></tbody></table></div>
+            </div>
+          </div>
+        <div class="panel flush entitlement-section missing-annual-panel" id="missingAnnualPanel" hidden>
+          <div class="panel-heading">
+            <div>
+                <h3>Missing Annual Free Quantities</h3>
+                <p>Missing policies in pending reviews.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+                <thead><tr><th>Scope</th><th>Item</th><th>Financial Year</th><th>Pending Cases</th><th>Sample Employee</th><th>Action</th></tr></thead>
+              <tbody id="missingPolicyRows"></tbody>
+            </table>
+          </div>
+        </div>
+          </div>
+          <div id="rulesRatesPanel" data-rules-panel="rates" role="tabpanel" aria-labelledby="rulesTabRates" hidden>
+        <details class="panel entitlement-section rules-missing-rates" id="missingRatesPanel" hidden>
+          <summary><strong>Missing Deduction Rates</strong><span id="missingRatesSummary" class="muted">Pending quantities with missing or zero rates.</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Item</th><th>Unit</th><th>Pending Quantity</th><th>Action</th></tr></thead>
+            <tbody id="missingDeductionRateRows"></tbody>
+          </table></div>
+        </details>
+        <div class="panel unit-policy-editor entitlement-section" id="unitRatesPanel">
+          <div class="panel-heading rules-rates-heading"><div><h3>Salary Deduction Rates by Unit</h3><p>Rates apply to extra items, not actual item prices. Approved deductions retain their saved amounts.</p><p id="unitAllowanceModeNote" class="muted"></p></div><button id="openBulkUpdateBtn" class="secondary" type="button">Bulk Update</button></div>
+          <form id="policyForm" class="policy-form">
+            <input name="id" type="hidden" />
+            <label class="policy-field">Unit / Client<input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required /></label>
+            <label class="policy-field">Item<input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required /></label>
+            <label class="policy-field">Free quantity per unit<input name="yearly_entitlement" type="number" min="0" step="1" placeholder="Free quantity per unit" aria-label="Free quantity per unit" required /></label>
+            <label class="policy-field">Deduction Rate (₹ per extra item)<input name="item_cost" type="number" min="0" step="0.01" placeholder="Deduction Rate" aria-label="Deduction Rate" required /></label>
+            <button id="savePolicyBtn" class="primary" type="submit">Save Policy</button>
+            <button id="cancelPolicyEditBtn" class="secondary" type="button">Clear</button>
+          </form>
+        </div>
+        <div class="policy-browser">
+          <div class="panel flush policy-units-panel">
+            <div class="panel-heading">
+              <div>
+                <h3>Units / Clients</h3>
+                <p>Select a unit to review its policies.</p>
+              </div>
+            </div>
+            <div class="policy-search">
+              <input id="policySearch" data-smart-picker="units" autocomplete="off" placeholder="Search unit, item or policy" />
+            </div>
+            <div id="policyUnitList" class="unit-list"></div>
+          </div>
+          <div class="panel flush">
+            <div class="panel-heading">
+              <div>
+                <h3 id="selectedPolicyUnitTitle">Policies</h3>
+                <p id="selectedPolicyUnitSubtitle">Choose a unit/client to view policies.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Deduction Rate</th><th>Actions</th></tr></thead>
+                <tbody id="policyRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+          </div>
+          <div id="rulesPricesPanel" data-rules-panel="prices" role="tabpanel" aria-labelledby="rulesTabPrices" hidden>
+        <div class="panel flush entitlement-section" id="actualItemPricesPanel">
+          <div class="panel-heading"><div><h3>Actual Item Prices</h3><p>Enter the actual item value for issue-value reports. This is separate from salary deductions.</p></div></div>
+          <div class="toolbar" style="justify-content:space-between;padding:0 16px 14px;">
+            <input id="actualPriceSearch" type="search" placeholder="Search item name" style="max-width:280px;" />
+            <div class="row-actions">
+              <button type="button" class="secondary" id="addActualPriceRow">Add Item Price</button>
+              <button type="button" class="secondary" id="bulkEditActualPrices">Bulk Edit</button>
+              <button type="button" class="secondary" id="downloadActualPriceTemplate">Download Template</button>
+              <button type="button" class="secondary" id="exportActualPrices">Export Prices</button>
+              <button type="button" class="secondary" id="bulkImportActualPrices">Import Prices</button>
+            </div>
+          </div>
+          <form id="actualPricesForm">
+            <div class="table-wrap actual-price-table-scroll"><table><thead><tr><th>Item Name</th><th>Actual Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="actualPriceRows"></tbody></table></div>
+            <div class="toolbar" style="justify-content:flex-end;padding:14px 16px;"><span id="actualPricesStatus" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" id="cancelActualPriceEdits">Cancel Changes</button><button type="submit" class="primary" id="saveActualPrices" disabled>Save Changes</button></div>
+          </form>
+        </div>
           </div>
           <div class="modal-backdrop annual-bulk-backdrop" id="annualBulkModal" aria-hidden="true">
             <section class="modal annual-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="annualBulkModalTitle" aria-describedby="annualBulkModalDescription">
@@ -509,84 +524,6 @@
               </footer>
             </section>
           </div>
-        <div class="panel flush entitlement-section missing-annual-panel">
-          <div class="panel-heading">
-            <div>
-                <h3>Missing Annual Policy Suggestions</h3>
-                <p>Create item-wide annual policies for financial years found in the review queue.</p>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-                <thead><tr><th>Scope</th><th>Item</th><th>Financial Year</th><th>Pending Cases</th><th>Sample Employee</th><th>Action</th></tr></thead>
-              <tbody id="missingPolicyRows"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="panel entitlement-section">
-          <div class="panel-heading"><div><h3>Missing Deduction Rates</h3><p>Pending quantities with no positive salary deduction rate. Configure each unit and item, or use Bulk Item Update for units with the same rate.</p></div></div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Item</th><th>Unit</th><th>Pending Quantity</th><th>Action</th></tr></thead>
-            <tbody id="missingDeductionRateRows"></tbody>
-          </table></div>
-        </div>
-        <div class="panel unit-policy-editor entitlement-section">
-          <div class="panel-heading"><div><h3>Unit-wise Entitlement Configuration</h3><p>Unit allowed quantity applies in Unit-wise or Combined calculation mode. Annual Item Entitlements determine the limit in Item-wise Annual mode. Deduction Rate controls salary recovery; Actual Item Price controls issue value.</p></div></div>
-          <form id="policyForm" class="policy-form">
-            <input name="id" type="hidden" />
-            <input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required />
-            <input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required />
-            <input name="yearly_entitlement" type="number" min="0" step="1" placeholder="Allowed qty" required />
-            <input name="item_cost" type="number" min="0" step="0.01" placeholder="Deduction Rate" aria-label="Deduction Rate" required />
-            <button id="savePolicyBtn" class="primary" type="submit">Save Policy</button>
-            <button id="cancelPolicyEditBtn" class="secondary" type="button">Clear</button>
-          </form>
-        </div>
-        <div class="policy-browser">
-          <div class="panel flush policy-units-panel">
-            <div class="panel-heading">
-              <div>
-                <h3>Units / Clients</h3>
-                <p>Select a unit to review its policies.</p>
-              </div>
-            </div>
-            <div class="policy-search">
-              <input id="policySearch" data-smart-picker="units" autocomplete="off" placeholder="Search unit, item or policy" />
-            </div>
-            <div id="policyUnitList" class="unit-list"></div>
-          </div>
-          <div class="panel flush">
-            <div class="panel-heading">
-              <div>
-                <h3 id="selectedPolicyUnitTitle">Policies</h3>
-                <p id="selectedPolicyUnitSubtitle">Choose a unit/client to view policies.</p>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Deduction Rate</th><th>Actions</th></tr></thead>
-                <tbody id="policyRows"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        <div class="panel flush entitlement-section" id="actualItemPricesPanel" style="margin-top:18px;">
-          <div class="panel-heading"><div><h3>Actual Item Prices</h3><p>Maintain global Actual Prices independently from unit deduction rates, inventory stock, and stock movements.</p></div></div>
-          <div class="toolbar" style="justify-content:space-between;padding:0 16px 14px;">
-            <input id="actualPriceSearch" type="search" placeholder="Search item name" style="max-width:280px;" />
-            <div class="row-actions">
-              <button type="button" class="secondary" id="addActualPriceRow">Add Item Price</button>
-              <button type="button" class="secondary" id="bulkEditActualPrices">Bulk Edit</button>
-              <button type="button" class="secondary" id="downloadActualPriceTemplate">Download Template</button>
-              <button type="button" class="secondary" id="exportActualPrices">Export Prices</button>
-              <button type="button" class="secondary" id="bulkImportActualPrices">Bulk Import Actual Prices</button>
-            </div>
-          </div>
-          <form id="actualPricesForm">
-            <div class="table-wrap actual-price-table-scroll"><table><thead><tr><th>Item Name</th><th>Actual Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="actualPriceRows"></tbody></table></div>
-            <div class="toolbar" style="justify-content:flex-end;padding:14px 16px;"><span id="actualPricesStatus" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" id="cancelActualPriceEdits">Cancel Changes</button><button type="submit" class="primary" id="saveActualPrices" disabled>Save Changes</button></div>
-          </form>
-        </div>
         <div class="modal-backdrop annual-bulk-backdrop" id="actualPriceBulkBackdrop" aria-hidden="true">
           <section class="modal annual-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="actualPriceBulkTitle">
             <header class="modal-header">
@@ -658,10 +595,10 @@
                 </select>
             </label>
             <form id="form_analytics_monthly" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
                     
-                    <select name="month" required>
+                    <label class="report-filter-label">Month<select name="month" required>
                         <option value="">Select Month</option>
                         <option value="1">January</option><option value="2">February</option>
                         <option value="3">March</option><option value="4">April</option>
@@ -669,15 +606,15 @@
                         <option value="7">July</option><option value="8">August</option>
                         <option value="9">September</option><option value="10">October</option>
                         <option value="11">November</option><option value="12">December</option>
-                    </select>
+                    </select></label>
                     
-                    <button type="submit" class="primary">Generate Report</button>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_monthly" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -690,9 +627,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_monthly" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_monthly"></div>
       </section>
@@ -710,15 +644,15 @@
                 </select>
             </label>
             <form id="form_analytics_yearly" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_yearly" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -731,9 +665,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_yearly" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_yearly"></div>
       </section>
@@ -751,13 +682,13 @@
                 </select>
             </label>
             <form id="form_analytics_unit" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
-                    <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit Name" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <label class="report-filter-label">Unit<input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit Name" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_unit" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -766,7 +697,7 @@
                             <option value="7">July</option><option value="8">August</option><option value="9">September</option>
                             <option value="10">October</option><option value="11">November</option><option value="12">December</option>
                         </select>
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -779,9 +710,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_unit" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_unit"></div>
       </section>
@@ -799,13 +727,13 @@
                 </select>
             </label>
             <form id="form_analytics_item" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
-                    <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item Name" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <label class="report-filter-label">Item<input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item Name" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_item" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -815,7 +743,7 @@
                             <option value="10">October</option><option value="11">November</option><option value="12">December</option>
                         </select>
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
                             <option value="OK">OK (No Excess)</option>
@@ -827,9 +755,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_item" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_item"></div>
       </section>
@@ -847,13 +772,13 @@
                 </select>
             </label>
             <form id="form_analytics_employee" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (Optional)" />
-                    <input type="text" name="employee" autocomplete="off" placeholder="Employee Code" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (Optional)" /></label>
+                    <label class="report-filter-label">Employee Code<input type="text" name="employee" autocomplete="off" placeholder="Employee Code" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_employee" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -876,9 +801,6 @@
                 </details>
             </form>
         </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_employee" class="secondary" disabled>Export Excel</button>
-        </div>
         <div id="content_analytics_employee"></div>
       </section>
 
@@ -886,27 +808,24 @@
       <section class="view" id="analytics_payroll_summary">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
           <form id="form_analytics_payroll_summary" class="analytics-form">
-            <div class="primary-filters">
-              <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
-              <select name="month" required>
-                <option value="">Select Month ▼</option>
+            <div class="primary-filters report-primary-filters">
+              <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+              <label class="report-filter-label">Month<select name="month" required>
+                <option value="">Select Month</option>
                 <option value="1">January</option><option value="2">February</option>
                 <option value="3">March</option><option value="4">April</option>
                 <option value="5">May</option><option value="6">June</option>
                 <option value="7">July</option><option value="8">August</option>
                 <option value="9">September</option><option value="10">October</option>
                 <option value="11">November</option><option value="12">December</option>
-              </select>
-              <button type="submit" class="primary">Generate Report</button>
+              </select></label>
+              <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_payroll_summary" type="button" class="secondary" disabled>Export Excel</button></div>
             </div>
           </form>
         </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-          <button id="btn_export_analytics_payroll_summary" class="secondary" disabled>Export Excel</button>
-        </div>
         <div id="content_analytics_payroll_summary">
           <div class="panel flush" style="padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px;">
-            Select a Financial Year and Month, then click "Generate Report" to view finalized deductions.
+            Select a year and month, then click "Generate Report" to view finalized deductions.
           </div>
         </div>
       </section>
@@ -915,27 +834,31 @@
       <section class="view" id="analytics_detailed_report">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
           <form id="form_analytics_detailed_report" class="analytics-form">
-            <div class="filter-grid">
-              <select name="financialYear" id="detailedReportFinancialYear"><option value="">All Financial Years</option></select>
-              <select name="distributionMonth">
-                <option value="">All Distribution Months</option>
+            <div class="filter-grid detailed-report-filters">
+              <label>Financial Year<select name="financialYear" id="detailedReportFinancialYear"><option value="">All Financial Years</option></select></label>
+              <label>Distribution Month<select name="distributionMonth">
+                <option value="">All months</option>
                 <option value="1">January</option><option value="2">February</option><option value="3">March</option>
                 <option value="4">April</option><option value="5">May</option><option value="6">June</option>
                 <option value="7">July</option><option value="8">August</option><option value="9">September</option>
                 <option value="10">October</option><option value="11">November</option><option value="12">December</option>
-              </select>
-              <select name="deductionMonth" id="detailedReportDeductionMonth"><option value="">All deduction record months</option></select>
-              <select name="unit" id="detailedReportUnit"><option value="">All Units</option></select>
-              <input type="text" name="employeeCode" placeholder="Employee Code" autocomplete="off" />
-              <input type="text" name="employeeName" placeholder="Employee Name" autocomplete="off" />
-              <button type="submit" class="primary">Generate Report</button>
+              </select></label>
+              <label>Deduction Record Month<select name="deductionMonth" id="detailedReportDeductionMonth"><option value="">All months</option></select></label>
+              <label>Unit<select name="unit" id="detailedReportUnit"><option value="">All Units</option></select></label>
+              <label>Employee Code<input type="text" name="employeeCode" placeholder="Employee Code" autocomplete="off" /></label>
+              <label>Employee Name<input type="text" name="employeeName" placeholder="Employee Name" autocomplete="off" /></label>
+              <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_edit_detailed_report_rates" type="button" class="secondary" disabled>Edit Rules &amp; Prices</button>
+          <button id="btn_export_analytics_detailed_report" type="button" class="secondary" disabled>Export Excel</button></div>
             </div>
           </form>
-          <p class="muted" style="margin: 12px 0 0;">“For Month of” is the distribution period. “Deducted in Month of” uses the deduction record creation month; the database does not retain a separate payroll processing month. Register serial is unavailable in the employee records.</p>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-          <button id="btn_edit_detailed_report_rates" class="secondary" disabled>Edit Rates / Item Policies</button>
-          <button id="btn_export_analytics_detailed_report" class="secondary" disabled>Export Excel</button>
+          <details class="advanced-filters report-information" style="margin-top: 12px;">
+            <summary>Report Information</summary>
+            <dl class="report-information-list">
+              <dt>For Month of</dt><dd>Uniform distribution month.</dd>
+              <dt>Deducted in Month of</dt><dd>Month the deduction was recorded, not the payroll processing month.</dd>
+              <dt>Register Serial</dt><dd>Not available in employee records.</dd>
+            </dl>
+          </details>
         </div>
         <div id="content_analytics_detailed_report">
           <div class="panel flush" style="padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px;">Generate a report to view finalized deduction details.</div>
@@ -944,7 +867,7 @@
 
       <div class="modal-backdrop" id="detailedReportEditorBackdrop" aria-hidden="true">
         <div class="modal" style="width: min(980px, 96vw);">
-          <div class="modal-header"><div><h3>Edit Rates / Item Policies</h3><p>Values are saved to their existing policy or inventory records.</p></div><button type="button" class="secondary" data-close-detailed-report-editor>Close</button></div>
+          <div class="modal-header"><div><h3>Edit Rules &amp; Prices</h3><p>Values are saved to their existing policy or inventory records.</p></div><button type="button" class="secondary" data-close-detailed-report-editor>Close</button></div>
           <form id="detailedReportEditorForm"><div class="candidate-list" id="detailedReportEditorContent" style="overflow:auto; max-height:60vh;"></div>
             <div class="modal-footer"><span id="detailedReportEditorMessage" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" data-close-detailed-report-editor>Cancel</button><button type="submit" class="primary" id="saveDetailedReportValues">Save and Recalculate</button></div>
           </form>
@@ -1118,10 +1041,13 @@
       <div class="modal review-workspace-modal">
         <div class="modal-header">
           <div>
-            <h3 id="indRevTitle">Review Excess Transactions</h3>
+            <h3 id="indRevTitle">Review Extra Items</h3>
             <p id="indRevSubtitle" style="color: var(--blue); font-weight: 600;"></p>
           </div>
-          <button type="button" class="secondary" onclick="closeIndividualReviewModal()">✕</button>
+          <div class="review-header-actions">
+            <button type="button" class="secondary review-history-link" id="indRevHistoryBtn" onclick="openReviewHistory()">View History</button>
+            <button type="button" class="secondary" onclick="closeIndividualReviewModal()" aria-label="Close review">✕</button>
+          </div>
         </div>
         
         <form id="individualReviewForm" class="review-modal-form">
@@ -1129,56 +1055,58 @@
                 
                 <div class="mini-stats" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 24px;" id="indRevSummary"></div>
                 
-                <div class="review-modal-columns">
-                    <div class="review-modal-column review-transactions-column">
-                        <h4 style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Excess Transactions</h4>
-                        <div id="indRevTransactions" style="display: flex; flex-direction: column; gap: 16px;"></div>
-                    </div>
-                    
-                    <div class="review-modal-column review-history-column">
-                        <h4 id="indRevHistoryTitle" style="margin: 0 0 16px 0; border-bottom: 1px solid var(--line); padding-bottom: 8px;">Distribution History</h4>
-                        <div class="table-wrap review-history-wrap" style="border: 1px solid var(--line); border-radius: 6px;">
-                            <table style="margin: 0;">
-                                <thead style="position: sticky; top: 0; z-index: 1;">
-                                    <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
-                                </thead>
-                                <tbody id="indRevHistoryRows"></tbody>
-                            </table>
-                        </div>
-                        
-                        <div class="panel flush" style="margin-top: 24px;">
-                            <div class="panel-heading" style="background: #131922; padding: 12px 16px;"><h4 style="margin: 0;">Calculated Totals</h4></div>
-                            <div id="indRevCalculatedTotals" style="padding: 16px; display: grid; gap: 12px;"></div>
-                        </div>
-                        
-                        <div class="panel flush" style="margin-top: 24px; background: #131922;">
-                            <div class="panel-heading" style="padding: 12px 16px;"><h4 style="margin: 0;">Final Approval</h4></div>
-                            <div style="padding: 16px; display: grid; gap: 16px;">
+                <div class="panel flush review-approval-fields">
+                            <div class="panel-heading" style="padding: 12px 16px;"><h4 style="margin: 0;">Approval Details</h4></div>
+                            <div class="review-approval-inputs">
                                 <div>
-                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;">General Reason</label>
+                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevGeneralReason">Reason *</label>
                                     <input type="text" id="indRevGeneralReason" required placeholder="General reason for review..." style="width: 100%; background: #0f141b;">
                                 </div>
                                 <div>
-                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;">Approved By</label>
+                                    <label style="display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px;" for="indRevApprovedBy">Approved By *</label>
                                     <input type="text" id="indRevApprovedBy" required placeholder="Name of approver" style="width: 100%; background: #0f141b;">
                                 </div>
                             </div>
                         </div>
-
-                    </div>
+                <div class="review-unit-section-heading">
+                    <h4 class="review-unit-section-title">Pending Decisions</h4>
+                    <span id="indRevPendingCount" class="muted" hidden></span>
                 </div>
+                <div id="indRevTransactions"></div>
                 
             </div>
             
             <div class="modal-footer review-modal-footer" style="padding: 16px 20px; background: var(--panel);">
                 <div id="indRevError" class="review-decision-error" role="alert" hidden></div>
+                <div class="review-preview-strip" id="indRevPreviewStrip" hidden>
+                    <strong id="indRevPreviewTitle">Unsaved decision preview</strong>
+                    <div id="indRevCalculatedTotals" class="review-preview-values"></div>
+                </div>
                 <div style="flex: 1; color: var(--muted); font-weight: 600; font-size: 13px;" id="indRevSaveMsg" role="status"></div>
-                <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Cancel</button>
+                <button type="button" class="secondary" onclick="closeIndividualReviewModal()">Close</button>
                 <button type="submit" class="primary" id="indRevSaveBtn">Save Decisions & Finalize</button>
             </div>
         </form>
       </div>
     </div>
+
+    <dialog id="reviewHistoryDialog" aria-labelledby="indRevHistoryTitle" class="review-history-dialog">
+        <div class="review-history-header">
+            <div><h3 id="indRevHistoryTitle">Distribution History</h3><p id="indRevHistorySubtitle" class="muted"></p></div>
+            <button type="button" class="secondary" onclick="closeReviewHistory()" autofocus>Back to Review</button>
+        </div>
+        <div class="review-history-content">
+                    <div class="table-wrap review-history-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Distribution Period</th><th>Issued</th><th>Unit</th><th>Within Entitlement</th><th>Excess</th><th>Remarks / Classification</th></tr>
+                            </thead>
+                            <tbody id="indRevHistoryRows"></tbody>
+                        </table>
+                    </div>
+                    <div id="indRevAllocationDetails" class="review-allocation-details" hidden></div>
+        </div>
+    </dialog>
 
     <!-- PAYROLL ARCHIVE MODAL -->
     <div class="modal-backdrop" id="archiveRegisterModal">

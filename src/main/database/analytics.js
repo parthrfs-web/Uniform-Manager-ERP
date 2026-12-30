@@ -225,7 +225,8 @@ module.exports = ({ db, scalar, all }) => {
                     MAX(up.yearly_entitlement) AS unit_max_supplied,
                     MAX(ap.allowed_quantity) AS annual_max_supplied,
                     MAX(dm.recorded_at) AS deduction_recorded_at,
-                    MAX(dm.status) AS deduction_record_status
+                    MAX(dm.status) AS deduction_record_status,
+                    GROUP_CONCAT(DISTINCT NULLIF(TRIM(COALESCE(NULLIF(rqi.remarks, ''), rq.remarks, '')), '')) AS remarks
                 FROM review_queue_items rqi
                 JOIN review_queue rq ON rq.id = rqi.review_queue_id
                 LEFT JOIN uniform_issues ui ON ui.id = rqi.uniform_issue_id
@@ -250,8 +251,11 @@ module.exports = ({ db, scalar, all }) => {
                     COALESCE(ui.issue_month, rq.issue_month), rq.unit, for_month, deduction_recorded_at, lower(rqi.item_name)
             `, params);
 
+            const templateOrder = ["lower", "upper", "pant", "shirt", "shoes 300", "shoes 530", "qrt shoes 680", "shoes 950", "shoes vikrant", "gum boots", "gum boots - steel toe", "shoes heel", "mon. cap", "whistle", "lan yard black", "belt black - vigil", "i-card dori", "i-card", "i-card cover", "pagdi", "helmet green", "helmet blue", "helmet white", "helmet yellow", "helmet v'guard", "helmet red", "dangri k9 blue", "dangri d. grey", "dangri shell", "dangri fire red", "torch", "hand gloves", "lathi", "flap star draw", "star steel", "reflector green heavy", "reflector orange", "reflector jkt -black", "googles", "lan yard white", "napkin", "black batten", "raincoat", "sweater", "winter jacket", "winter cap", "socks", "chatai", "tiffin", "ear plug", "mask doctor", "safety mask", "umbrella", "hhmd", "safari", "supervisor unif.", "computer opr staff", "bedsheet", "pillow cover", "baju bandh", "beret cap", "beret badge", "hackle", "anklet", "kamar bandh", "zalar", "scarf", "cross belt", "zari - kamarbandh", "zari - zalar", "zari - scarf", "zari - pagdi", "mosquito net", "co - uniform", "thali", "glass", "belt steel plate", "belt black - old", "vigil tshirt(sky blue)", "t-shirt grey vigil", "t-shirt q.r.t."];
+            const templateRank = new Map(templateOrder.map((name, index) => [name, index]));
+            const rank = (name) => templateRank.get(name.toLowerCase()) ?? templateOrder.length;
             const itemOrder = [...new Set(source.map((row) => String(row.item_name || '').trim()).filter(Boolean))]
-                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+                .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
             const modeValue = scalar("SELECT setting_value FROM app_settings WHERE setting_key = 'review_queue_calculation_mode'");
             const calculationMode = ['item_annual', 'unit_wise', 'combined'].includes(modeValue) ? modeValue : 'item_annual';
             const itemContexts = new Map(itemOrder.map((item) => [item, new Map()]));
@@ -271,6 +275,7 @@ module.exports = ({ db, scalar, all }) => {
                     deduction_record_month: deductionRecordMonth,
                     deduction_record_status: record.deduction_record_status || '',
                     items: {},
+                    remarks: new Set(),
                     total: 0,
                 });
                 const row = rowsByKey.get(key);
@@ -278,6 +283,7 @@ module.exports = ({ db, scalar, all }) => {
                 const rate = record.deduction_rate === null || record.deduction_rate === undefined ? null : Number(record.deduction_rate);
                 row.items[record.item_name] = Number(row.items[record.item_name] || 0) + qty;
                 row.total += Number(record.approved_amount || 0);
+                if (record.remarks) row.remarks.add(record.remarks);
                 if (record.approved_rate !== null && Number.isFinite(Number(record.approved_rate))) {
                     approvedRatesByItem.get(record.item_name).add(Number(Number(record.approved_rate).toFixed(2)));
                 }
@@ -330,6 +336,7 @@ module.exports = ({ db, scalar, all }) => {
                     ? new Date(`${row.deduction_record_month}-01T00:00:00`).toLocaleString('en-US', { month: 'short', year: '2-digit' }).replace(' ', '-')
                     : '',
                 items: Object.fromEntries(itemOrder.map((item) => [item, Number(row.items[item] || 0)])),
+                remarks: [...row.remarks].join("; "),
                 total: Number(row.total.toFixed(2)),
             }));
             const selectedDeductionMonth = String(filters.deductionMonth || '');

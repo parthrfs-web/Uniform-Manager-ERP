@@ -101,10 +101,10 @@ async function main() {
   if (Number(report.rows[0].total) !== 250) throw new Error(`Expected app calculation (2 x 125) = 250, got ${report.rows[0].total}.`);
   const excelLayout = buildDetailedReportWorksheet(report);
   const sheetRows = XLSX.utils.sheet_to_json(XLSX.utils.aoa_to_sheet(excelLayout.worksheetRows), { header: 1 });
-  if (sheetRows[4][8] !== 'Report Coat' || sheetRows[4][sheetRows[4].length - 1] !== 'Total') throw new Error('Excel layout did not preserve dynamic item and final Total columns.');
-  if (sheetRows[1][8] !== '4' || sheetRows[2][8] !== '125' || sheetRows[3][8] !== '0') throw new Error('Excel metadata rows did not match the on-screen item information.');
+  if (sheetRows[4][8] !== 'Report Coat' || sheetRows[4][sheetRows[4].length - 2] !== 'Total' || sheetRows[4][sheetRows[4].length - 1] !== 'REMARK') throw new Error('Excel layout did not preserve dynamic item and final Total columns.');
+  if (sheetRows[1][8] !== 4 || sheetRows[2][8] !== 125 || sheetRows[3][8] !== 0) throw new Error('Excel metadata rows did not match the on-screen item information.');
   if (sheetRows[5][8] !== 2 || sheetRows[5][9] !== 250 || excelLayout.freezePane.ySplit !== 5) throw new Error('Excel row quantities, amount, or frozen report header did not match the screen data.');
-  if (excelLayout.autoFilter !== 'A5:J6') throw new Error(`Excel filter range did not cover the report table: ${excelLayout.autoFilter}`);
+  if (excelLayout.autoFilter !== 'A5:K6') throw new Error(`Excel filter range did not cover the report table: ${excelLayout.autoFilter}`);
   const filtered = db.getDetailedDeductionReport({ employeeCode: 'nobody' });
   if (filtered.rows.length || filtered.items.length) throw new Error('Employee filter did not exclude unrelated records.');
   const beforePayrollAmount = Number(db.getState().salaryDeductions.find((row) => Number(row.review_id) === Number(coat.id))?.amount);
@@ -130,7 +130,7 @@ async function main() {
   if (editedReport.itemInfo[0].actual_rate !== '180' || editedReport.itemInfo[0].deduction_rate !== '125' || Number(editedReport.rows[0].total) !== beforePayrollAmount) throw new Error('Actual Price did not appear independently from the deduction rate in the report data.');
   const editedExport = buildDetailedReportWorksheet(editedReport);
   const editedSheetRows = XLSX.utils.sheet_to_json(XLSX.utils.aoa_to_sheet(editedExport.worksheetRows), { header: 1 });
-  if (editedSheetRows[3][8] !== '180') throw new Error('Excel export Actual Price differs from the Detailed Report data.');
+  if (editedSheetRows[3][8] !== 180) throw new Error('Excel export Actual Price differs from the Detailed Report data.');
   const afterPayrollAmount = Number(db.getState().salaryDeductions.find((row) => Number(row.review_id) === Number(coat.id))?.amount);
   if (beforePayrollAmount !== afterPayrollAmount) throw new Error('Editing current policies rewrote a finalized payroll deduction amount.');
   const reviewsAfterEdit = db.getReviewQueueStage2('DR001').map((row) => row.id);

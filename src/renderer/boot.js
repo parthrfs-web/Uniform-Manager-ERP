@@ -1,25 +1,25 @@
 const views = {
-  dashboard: ["Dashboard", "Import distribution data and review excess uniform cases."],
+  dashboard: ["Dashboard", ""],
   import: ["Import Excel", "Inspect workbook sheets before importing distribution data."],
   employees: ["Employees", "Search and review imported employee records."],
   employee_identity_reviews: ["Duplicate Employees", "Investigate potential duplicate employee identities from imports."],
-  issues: ["Uniform Records", "Employee-wise uniform quantity matrix."],
-  deductions: ["Salary Deductions", "Live deduction, waive and hold registers from review decisions."],
+  issues: ["Uniform Records", "View uniforms issued to employees."],
+  deductions: ["Salary Deductions", "View approved salary deductions and save payroll registers."],
   review: ["Pending Approvals", "Resolve records that need office staff attention."],
-  held_records: ["On Hold", "View, search, filter, and resolve uniform quantities currently on hold."],
+  held_records: ["On Hold", "Review and resolve items placed on hold."],
   correction: ["Make Corrections", "Correct finalized review decisions safely."],
   correction_history: ["Change History", "Audit log of all corrected review decisions."],
-  policies: ["Rules & Prices", "Configure annual item limits and unit-specific entitlements."],
+  policies: ["Rules & Prices", "Set free quantities, salary deduction rates and actual item prices."],
   reset: ["Data Management", "Backup, restore, or securely reset application data."],
   
   // Analytics
-  analytics_monthly: ["Monthly Analytics", "Analyze distribution data filtered strictly by Month & Year."],
-  analytics_yearly: ["Yearly Analytics", "View global distribution operations overview across an entire year."],
-  analytics_unit: ["Unit Wise Analytics", "Pinpoint distribution costs, trends, and top items by client branch."],
-  analytics_item: ["Item Wise Analytics", "Track inventory item distribution lifecycles globally."],
-  analytics_employee: ["Employee Wise Analytics", "Review long-term history and costs attached to specific personnel."],
-  analytics_payroll_summary: ["Deduction Report", "Generate dynamic Excel exports for payroll deductions with live inventory columns."],
-  analytics_detailed_report: ["Detailed Report", "Employee-wise finalized deductions with dynamic item quantities and rate details."]
+  analytics_monthly: ["Monthly Analytics", "View and export uniform distribution reports."],
+  analytics_yearly: ["Yearly Analytics", "View and export uniform distribution reports."],
+  analytics_unit: ["Unit Wise Analytics", "View and export uniform distribution reports."],
+  analytics_item: ["Item Wise Analytics", "View and export uniform distribution reports."],
+  analytics_employee: ["Employee Wise Analytics", "View and export uniform distribution reports."],
+  analytics_payroll_summary: ["Deduction Report", "View and export monthly salary deductions."],
+  analytics_detailed_report: ["Detailed Report", "View employee-wise approved deduction details."]
 };
 
 const uniformReportViews = ["analytics_monthly", "analytics_yearly", "analytics_unit", "analytics_item", "analytics_employee"];
@@ -33,9 +33,17 @@ function setView(name) {
       el.classList.toggle("active", el.id === name);
   });
   
+  const sidebarView = uniformReportViews.includes(name) ? "analytics_monthly" : name;
   document.querySelectorAll(".nav-button").forEach((el) => {
-      const sidebarView = uniformReportViews.includes(name) ? "analytics_monthly" : name;
-      el.classList.toggle("active", el.dataset.view === sidebarView);
+      const isActive = el.dataset.view === sidebarView;
+      el.classList.toggle("active", isActive);
+      if (isActive) {
+        el.setAttribute("aria-current", "page");
+        const group = el.closest("details.nav-group");
+        if (group) group.open = true;
+      } else {
+        el.removeAttribute("aria-current");
+      }
   });
   
   const titleEl = document.getElementById("viewTitle");
@@ -127,52 +135,13 @@ async function loadState() {
 }
 
 function injectCorrectionUI() {
-    const navMiddle = document.querySelector(".sidebar-section-middle");
-    if (navMiddle) {
-        const identityButton = navMiddle.querySelector('[data-view="employee_identity_reviews"]') || document.createElement("button");
-        identityButton.className = "nav-button";
-        identityButton.dataset.view = "employee_identity_reviews";
-        identityButton.textContent = "Duplicate Employees";
-        const employeesButton = navMiddle.querySelector('[data-view="employees"]');
-        if (employeesButton) employeesButton.insertAdjacentElement('afterend', identityButton);
-        else navMiddle.appendChild(identityButton);
-        const heldButton = navMiddle.querySelector('[data-view="held_records"]') || document.createElement("button");
-        heldButton.className = "nav-button";
-        heldButton.dataset.view = "held_records";
-        heldButton.textContent = "On Hold";
-        const payrollButton = navMiddle.querySelector('[data-view="deductions"]');
-        const reviewButton = navMiddle.querySelector('[data-view="review"]');
-        if (reviewButton) reviewButton.insertAdjacentElement('afterend', heldButton);
-        else if (payrollButton) navMiddle.insertBefore(heldButton, payrollButton);
-        else navMiddle.appendChild(heldButton);
-
-        const btnCorrection = navMiddle.querySelector('[data-view="correction"]') || document.createElement("button");
-        btnCorrection.className = "nav-button";
-        btnCorrection.dataset.view = "correction";
-        btnCorrection.textContent = "Make Corrections";
-        
-        const btnHistory = navMiddle.querySelector('[data-view="correction_history"]') || document.createElement("button");
-        btnHistory.className = "nav-button";
-        btnHistory.dataset.view = "correction_history";
-        btnHistory.textContent = "Change History";
-
-        const payrollNavButton = navMiddle.querySelector('[data-view="deductions"]');
-        if (payrollNavButton) {
-            payrollNavButton.insertAdjacentElement('afterend', btnCorrection);
-            btnCorrection.insertAdjacentElement('afterend', btnHistory);
-        } else {
-            navMiddle.appendChild(btnCorrection);
-            navMiddle.appendChild(btnHistory);
-        }
-    }
-
     const main = document.querySelector("main");
     if (main) {
         if (!document.getElementById('employee_identity_reviews')) {
           const identitySection = document.createElement('section');
           identitySection.className = 'view';
           identitySection.id = 'employee_identity_reviews';
-          identitySection.innerHTML = `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));"><article><span>Pending Identity Reviews</span><strong id="identityReviewPendingCount">0</strong></article></div><div class="toolbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#111821;padding:12px;border:1px solid var(--line);border-radius:6px;margin:12px 0;"><input id="identityReviewSearch" placeholder="Search code, name, father, unit, reason" style="flex:1;min-width:240px;"><select id="identityReviewStatus"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Resolved">Resolved</option></select><select id="identityReviewSort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Employee name</option></select></div><div class="panel flush"><div style="padding:16px;border-bottom:1px solid var(--line);"><h3 style="margin:0;">Duplicate Employees</h3><p class="muted" style="margin:8px 0 0;">Review detected identity conflicts. Historical name differences are potential conflicts, not confirmed duplicates; distribution and import history remain unchanged until reviewed.</p></div><div id="employeeIdentityReviewRows" style="padding:16px;display:grid;gap:14px;"></div></div>`;
+          identitySection.innerHTML = `<div class="panel identity-review-overview"><div><strong id="identityReviewPendingCount">0</strong> <span>Pending cases</span></div><p class="muted">Possible identity conflicts, not confirmed duplicates. Imported history remains unchanged until reviewed.</p></div><div class="panel identity-review-filters"><input id="identityReviewSearch" aria-label="Search identity reviews" placeholder="Search code, name, father, unit, reason"><select id="identityReviewStatus" aria-label="Review status"><option value="All">All statuses</option><option value="Pending">Pending</option><option value="Resolved">Resolved</option></select><select id="identityReviewSort" aria-label="Sort reviews"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Employee name</option></select></div><div id="employeeIdentityReviewRows" class="identity-review-list"></div>`;
           main.appendChild(identitySection);
         }
         if (!document.getElementById('held_records')) {
@@ -181,15 +150,13 @@ function injectCorrectionUI() {
           heldSection.id = "held_records";
           heldSection.innerHTML = `
             <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px;">
-              <article><span>Total On Hold</span><strong id="heldSummaryRecords">0</strong></article>
-              <article><span>Total Held Quantity</span><strong id="heldSummaryQuantity" class="text-blue">0</strong></article>
-              <article><span>Distinct Employees</span><strong id="heldSummaryEmployees">0</strong></article>
-              <article><span>Distinct Units</span><strong id="heldSummaryUnits">0</strong></article>
+              <article><span>Held Cases</span><strong id="heldSummaryRecords">0</strong></article>
+              <article><span>Items on Hold</span><strong id="heldSummaryQuantity" class="text-blue">0</strong></article>
+              <article><span>Employees</span><strong id="heldSummaryEmployees">0</strong></article>
+              <article><span>Units</span><strong id="heldSummaryUnits">0</strong></article>
             </div>
             <div class="toolbar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#111821;padding:12px;border:1px solid var(--line);border-radius:6px;">
               <input id="heldSearchEmployee" placeholder="Employee Code or Name" style="flex:1;min-width:170px;">
-              <input id="heldSearchUnit" placeholder="Search Unit" style="flex:1;min-width:140px;">
-              <input id="heldSearchItem" placeholder="Search Item" style="flex:1;min-width:140px;">
               <select id="heldFilterYear"><option value="">All Financial Years</option></select>
               <select id="heldFilterMonth"><option value="">All Payroll Months</option></select>
               <select id="heldFilterUnit"><option value="">All Units</option></select>
@@ -198,8 +165,8 @@ function injectCorrectionUI() {
               <button type="button" class="secondary" id="heldClearFilters">Clear Filters</button>
             </div>
             <div class="panel flush" style="margin-top:16px;">
-              <div class="table-wrap"><table>
-                <thead><tr><th>Sr. No.</th><th>Employee Code</th><th>Employee Name</th><th>Unit</th><th>Item</th><th>Payroll Month / Distribution Period</th><th>Original Excess</th><th>Deducted</th><th>Waived</th><th>Currently Held</th><th>Hold Reason</th><th>Hold Date</th><th>Actions</th></tr></thead>
+              <div class="table-wrap"><table class="held-table">
+                <thead><tr><th>Employee Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Period</th><th>Held Qty</th><th>Reason</th><th>Actions</th></tr></thead>
                 <tbody id="heldRecordsRows"></tbody>
               </table></div>
             </div>`;

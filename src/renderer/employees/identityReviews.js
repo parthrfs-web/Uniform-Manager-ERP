@@ -56,31 +56,31 @@ function renderExistingEmployee(candidate) {
   const history = candidate.distribution_history || [];
   const unitHistory = candidate.unit_history || [];
   const distributionNameHistory = candidate.distribution_name_history || [];
-  return `<article class="panel flush" style="padding:14px;display:grid;gap:10px;"><h4 style="margin:0;">Existing employee</h4>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;">
+  return `<article class="panel identity-record"><h4 style="margin:0;">Existing employee</h4>
+    <div class="identity-field-grid">
       <span>Code: <b>${identityReviewEscape(candidate.employee_code)}</b> <span class="badge">${generated ? 'Application generated' : 'Existing code'}</span></span>
       <span>Name: <b>${identityReviewEscape(candidate.employee_name)}</b></span><span>Father: <b>${identityReviewEscape(candidate.father_name || 'Not provided')}</b></span>
       <span>Unit/company: <b>${identityReviewEscape(candidate.unit || 'Not provided')}</b></span><span>Mobile: <b>${identityReviewEscape(candidate.mobile_number || 'Not provided')}</b></span>
       <span>Designation: <b>${identityReviewEscape(candidate.designation || 'Not provided')}</b></span><span>Godown: <b>${identityReviewEscape(candidate.godown || 'Not provided')}</b></span><span>Record status: <b>${identityReviewEscape(candidate.status || 'Unknown')}</b></span>
     </div>
-    <div><b>Names in distribution history</b><ul>${distributionNameHistory.map((entry) => `<li>${identityReviewEscape(entry.employee_name)} · ${Number(entry.record_count || 0)} distribution record(s)</li>`).join('') || '<li>No distribution name history recorded.</li>'}</ul></div>
-    <div><b>Recorded unit history</b><ul>${unitHistory.map((unit) => `<li>${identityReviewEscape(unit.unit)} · ${identityReviewEscape(unit.first_seen || 'date not recorded')} to ${identityReviewEscape(unit.last_seen || 'date not recorded')} · ${Number(unit.distribution_rows || 0)} distribution rows</li>`).join('') || '<li>No unit history recorded.</li>'}</ul></div>
-    <details><summary>Historical uniform distributions (${history.length})</summary>${renderIdentityIssues(history, 'No distribution history recorded.')}</details>
+    <details class="identity-evidence"><summary>Names in distribution history</summary><ul>${distributionNameHistory.map((entry) => `<li>${identityReviewEscape(entry.employee_name)} · ${Number(entry.record_count || 0)} distribution record(s)</li>`).join('') || '<li>No distribution name history recorded.</li>'}</ul></details>
+    <details class="identity-evidence"><summary>Recorded unit history</summary><ul>${unitHistory.map((unit) => `<li>${identityReviewEscape(unit.unit)} · ${identityReviewEscape(unit.first_seen || 'date not recorded')} to ${identityReviewEscape(unit.last_seen || 'date not recorded')} · ${Number(unit.distribution_rows || 0)} distribution rows</li>`).join('') || '<li>No unit history recorded.</li>'}</ul></details>
+    <details class="identity-evidence"><summary>Historical uniform distributions (${history.length})</summary>${renderIdentityIssues(history, 'No distribution history recorded.')}</details>
   </article>`;
 }
 
 function renderIncomingEmployee(review) {
   const incoming = review.incoming?.incoming_employee || {};
   const sources = review.importSources || [];
-  return `<article class="panel flush" style="padding:14px;display:grid;gap:10px;"><h4 style="margin:0;">Incoming employee record</h4>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;">
+  return `<article class="panel identity-record"><h4 style="margin:0;">Incoming employee</h4>
+    <div class="identity-field-grid">
       <span>Proposed code: <b>${identityReviewEscape(incoming.employee_code || 'Not provided')}</b></span><span>Name: <b>${identityReviewEscape(incoming.employee_name)}</b></span>
       <span>Father: <b>${identityReviewEscape(incoming.father_name || 'Not provided')}</b></span><span>Unit/company: <b>${identityReviewEscape(incoming.unit || 'Not provided')}</b></span>
       <span>Mobile: <b>${identityReviewEscape(incoming.mobile_number || 'Not provided')}</b></span><span>Designation: <b>${identityReviewEscape(incoming.designation || 'Not provided')}</b></span>
       <span>Godown: <b>${identityReviewEscape(incoming.godown || 'Not provided')}</b></span>
     </div>
-    <div><b>Import source</b><ul>${sources.map((source) => `<li>${identityReviewEscape(source.file_name || source.file_path || 'Workbook not recorded')} · sheet ${identityReviewEscape(source.selected_sheet || source.sheet_name || 'not recorded')} · imported ${identityReviewEscape(source.imported_at || 'date not recorded')} · batch ${identityReviewEscape(source.id || 'not recorded')}</li>`).join('') || '<li>Import source metadata unavailable.</li>'}</ul></div>
-    <details open><summary>Incoming distributions (${(review.incoming?.incoming_issues || []).length})</summary>${renderIdentityIssues(review.incoming?.incoming_issues || [], 'No distribution rows recorded.')}</details>
+    <details class="identity-evidence"><summary>Import source</summary><ul>${sources.map((source) => `<li>${identityReviewEscape(source.file_name || source.file_path || 'Workbook not recorded')} · sheet ${identityReviewEscape(source.selected_sheet || source.sheet_name || 'not recorded')} · imported ${identityReviewEscape(source.imported_at || 'date not recorded')} · batch ${identityReviewEscape(source.id || 'not recorded')}</li>`).join('') || '<li>Import source metadata unavailable.</li>'}</ul></details>
+    <details class="identity-evidence"><summary>Incoming distributions (${(review.incoming?.incoming_issues || []).length})</summary>${renderIdentityIssues(review.incoming?.incoming_issues || [], 'No distribution rows recorded.')}</details>
   </article>`;
 }
 
@@ -88,25 +88,34 @@ function renderIdentityReviewCase(review) {
   const status = review.status || 'Pending';
   const candidateOptions = review.candidates.map((candidate) => `<option value="${Number(candidate.id)}">${identityReviewEscape(candidate.employee_code)} — ${identityReviewEscape(candidate.employee_name)}${candidate.father_name ? ` · Father: ${identityReviewEscape(candidate.father_name)}` : ''}</option>`).join('');
   const firstCandidate = review.candidates[0];
-  const comparison = firstCandidate ? identityCompareSummary(firstCandidate, review.incoming?.incoming_issues || [], review.incoming?.incoming_employee || {}) : '<p>Existing candidate details are no longer available.</p>';
+  const comparison = firstCandidate ? identityCompareSummary(firstCandidate, review.incoming?.incoming_issues || [], review.incoming?.incoming_employee || {}) : '';
+  const ownerName = identityReviewEscape(review.conflictingEmployee?.employee_name || 'another employee record');
+  const incomingCode = identityReviewEscape(review.incoming?.incoming_employee?.employee_code || 'Unknown');
   const codeConflict = review.sameCodeIdentityConflict
-    ? `<p class="danger-zone" style="padding:10px;">Identity conflict: code <b>${identityReviewEscape(review.incoming?.incoming_employee?.employee_code)}</b> already belongs to ${identityReviewEscape(review.conflictingEmployee.employee_name)}. If this is the same person, confirm that identity; if different, enter a distinct code for the incoming employee.</p>`
-    : review.codeConflict ? `<p class="danger-zone" style="padding:10px;">Code conflict: <b>${identityReviewEscape(review.incoming?.incoming_employee?.employee_code)}</b> is assigned to ${identityReviewEscape(review.conflictingEmployee.employee_code)} — ${identityReviewEscape(review.conflictingEmployee.employee_name)}. Linking is blocked. Resolve as separate identities to keep codes unique.</p>` : '';
-  const distinctCodeField = review.codeOwnerConflict ? `<label>Distinct employee code for Different Employee resolution<input type="text" data-identity-new-code="${Number(review.id)}" autocomplete="off" placeholder="Enter an unused employee code" /></label>` : '';
-  return `<article class="panel" style="padding:16px;display:grid;gap:12px;" data-identity-case="${Number(review.id)}" data-status="${identityReviewEscape(status)}">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><h3 style="margin:0 0 6px;">${review.isHistoricalConflict ? 'Potential historical identity conflict' : `Duplicate employee case #${Number(review.id)}`}</h3><div><b>Reason flagged:</b> ${identityReviewEscape(review.reason || 'Possible identity match')}</div>${review.isHistoricalConflict ? `<div><b>Historical evidence:</b> ${identityReviewEscape(review.conflictingHistoricalName)} · ${Number(review.historicalRecordCount || 0)} distribution row(s) · periods ${identityReviewEscape(review.historicalPeriods || 'not recorded')} · units ${identityReviewEscape(review.historicalUnits || 'not recorded')}</div><span class="badge">Potential conflict · not confirmed duplicate</span>` : ''}</div><span class="badge ${status === 'Pending' ? 'Hold' : ''}">${identityReviewEscape(status)}${review.resolution ? ` · ${identityReviewEscape(review.resolution)}` : ''}</span></div>
+    ? `<div class="identity-conflict"><strong>Identity conflict</strong><span>Code <b>${incomingCode}</b> belongs to ${ownerName}. Confirm the identity, or enter an unused code for a different employee.</span></div>`
+    : review.codeConflict ? `<div class="identity-conflict"><strong>Code already in use</strong><span><b>${incomingCode}</b> is assigned to ${identityReviewEscape(review.conflictingEmployee?.employee_code || '')} — ${ownerName}. Linking is blocked. Use an unused code to create a separate employee.</span></div>` : '';
+  const distinctCodeField = review.codeOwnerConflict ? `<label class="identity-new-code">New employee code (for a different employee)<input type="text" data-identity-new-code="${Number(review.id)}" autocomplete="off" placeholder="Enter unused employee code" /></label>` : '';
+  const reason = identityReviewEscape(review.reason || 'Possible identity match');
+  return `<article class="panel identity-review-case" data-identity-case="${Number(review.id)}" data-status="${identityReviewEscape(status)}">
+    <div class="identity-case-heading"><h3>${review.isHistoricalConflict ? 'Historical identity conflict' : `Identity review #${Number(review.id)}`}</h3><span class="badge ${status === 'Pending' ? 'Pending' : 'Completed'}">${identityReviewEscape(status)}${review.resolution ? ` · ${identityReviewEscape(review.resolution)}` : ''}</span></div>
     ${codeConflict}
-    ${review.candidates.length > 1 ? `<label>Possible existing employees (${review.candidates.length}) — review each candidate<select data-identity-candidate="${Number(review.id)}">${candidateOptions}</select></label>` : ''}
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:12px;">
-      <div data-candidate-panels="${Number(review.id)}">${review.candidates.map((candidate) => `<div data-candidate-panel="${Number(review.id)}" data-candidate-id="${Number(candidate.id)}">${renderExistingEmployee(candidate)}</div>`).join('')}</div>
+    ${codeConflict ? `<details class="identity-evidence"><summary>Why flagged</summary><p>${reason}</p></details>` : `<p class="identity-reason"><b>Reason flagged:</b> ${reason}</p>`}
+    ${review.isHistoricalConflict ? `<p class="identity-reason"><b>Historical evidence:</b> ${identityReviewEscape(review.conflictingHistoricalName)} · ${Number(review.historicalRecordCount || 0)} distribution row(s) · periods ${identityReviewEscape(review.historicalPeriods || 'not recorded')} · units ${identityReviewEscape(review.historicalUnits || 'not recorded')}</p>` : ''}
+    ${review.candidates.length > 1 ? `<label class="identity-candidate-select">Possible existing employees (${review.candidates.length}) — review each candidate<select data-identity-candidate="${Number(review.id)}">${candidateOptions}</select></label>` : ''}
+    <div class="identity-record-grid">
+      <div data-candidate-panels="${Number(review.id)}">${review.candidates.map((candidate, index) => `<div data-candidate-panel="${Number(review.id)}" data-candidate-id="${Number(candidate.id)}"${index ? ' style="display:none"' : ''}>${renderExistingEmployee(candidate)}</div>`).join('') || '<article class="panel identity-record"><h4>Existing employee</h4><p class="muted">Existing candidate details are no longer available.</p></article>'}</div>
       ${renderIncomingEmployee(review)}
     </div>
-    <div data-comparison="${Number(review.id)}">${comparison}</div>
-    ${status === 'Pending' ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
-      ${review.isHistoricalConflict ? `<span class="muted">Historical records stay unchanged. Review and resolve by confirming Same Employee; use Different Employees only after assigning a distinct employee code and applying any record-level correction through its review workflow.</span>` : `<button class="primary" type="button" data-identity-resolve="Same Employee" data-identity-review="${Number(review.id)}" ${!review.candidates.length || review.codeConflict ? 'disabled' : ''}>Same Employee — Correct Identity</button>`}
-      <button class="secondary" type="button" data-identity-resolve="Different Employees" data-identity-review="${Number(review.id)}">Different Employee — Create Separate Entry</button>
-      <span class="muted" style="align-self:center;">Review Later: leave this case pending; incoming distributions remain staged.</span>
-    </div>${distinctCodeField}` : `<p class="muted">Resolved ${identityReviewEscape(review.resolved_at || '')}${review.resolvedEmployee ? ` · incoming identity code ${identityReviewEscape(review.resolvedEmployee.employee_code)}` : ''}</p>`}
+    ${firstCandidate ? `<details class="identity-evidence"><summary>Comparison details</summary><div data-comparison="${Number(review.id)}">${comparison}</div></details>` : ''}
+    ${status === 'Pending' ? `<div class="identity-resolution">
+      ${review.isHistoricalConflict ? '<p class="muted">Historical records stay unchanged. Use the record-level review workflow for any correction. A separate identity requires a distinct employee code.</p>' : ''}
+      ${distinctCodeField}
+      <div class="identity-resolution-actions">
+        ${review.isHistoricalConflict ? '' : `<button class="primary" type="button" data-identity-resolve="Same Employee" data-identity-review="${Number(review.id)}" ${!review.candidates.length || review.codeConflict ? 'disabled' : ''}>Same Employee — Link / Correct</button>`}
+        <button class="secondary" type="button" data-identity-resolve="Different Employees" data-identity-review="${Number(review.id)}">Different Employee — Create Entry</button>
+      </div>
+      <p class="muted">Review later: leave this case pending; incoming distributions remain staged.</p>
+    </div>` : `<p class="muted">Resolved ${identityReviewEscape(review.resolved_at || '')}${review.resolvedEmployee ? ` · incoming identity code ${identityReviewEscape(review.resolvedEmployee.employee_code)}` : ''}</p>`}
   </article>`;
 }
 

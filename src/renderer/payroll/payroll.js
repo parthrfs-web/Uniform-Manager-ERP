@@ -3,22 +3,20 @@ let currentArchiveData = null;
 function renderDeductions() {
     const records = state.livePayrollRecords || [];
     const deductions = records.filter(r => r.record_type === 'Deduct');
-    const waives = records.filter(r => r.record_type === 'Waive');
-    const holds = records.filter(r => r.record_type === 'Hold');
     const totalRecovery = deductions.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
     const exportButton = document.getElementById("exportLivePayrollBtn");
     if (exportButton) exportButton.disabled = records.length === 0;
+    const archiveButton = document.getElementById("archiveLivePayrollBtn");
+    if (archiveButton) archiveButton.disabled = records.length === 0;
 
     const container = document.getElementById("livePayrollRegisterContent");
     if (!container) return;
 
     container.innerHTML = `
-        <div class="mini-stats" style="margin-bottom: 18px; grid-template-columns: repeat(4, 1fr);">
-            <article><span>Salary Deductions</span><strong style="font-size: 16px;">Live</strong></article>
-            <article><span>Deduct Rows</span><strong style="font-size: 16px;">${deductions.length}</strong></article>
-            <article><span>Waive / Hold Rows</span><strong style="font-size: 16px;">${waives.length} / ${holds.length}</strong></article>
-            <article><span>Total Recovery</span><strong class="text-red" style="font-size: 16px;">${formatCompactMoney(totalRecovery)}</strong></article>
+        <div class="mini-stats" style="margin-bottom: 18px; grid-template-columns: repeat(2, minmax(0, 1fr));">
+            <article><span>Total Salary Deduction</span><strong class="text-green">${formatCompactMoney(totalRecovery)}</strong></article>
+            <article><span>Deduction Records</span><strong>${deductions.length}</strong></article>
         </div>
 
         <div class="panel">
@@ -45,49 +43,6 @@ function renderDeductions() {
           </div>
         </div>
 
-        <div class="panel">
-          <div style="margin-bottom: 15px;">
-            <h3 style="margin: 0;">Hold Register</h3>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Code</th><th>Name</th><th>Item</th><th>Qty</th><th>Remarks</th></tr></thead>
-              <tbody>
-                ${holds.map(row => `
-                    <tr>
-                        <td>${text(row.employee_code)}</td>
-                        <td>${text(row.employee_name)}</td>
-                        <td>${text(row.item_name)}</td>
-                        <td>${text(row.quantity)}</td>
-                        <td class="reason">${text(row.remarks)}</td>
-                    </tr>
-                `).join('') || `<tr><td colspan="5" class="empty">No live holds.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div style="margin-bottom: 15px;">
-            <h3 style="margin: 0;">Waive Register</h3>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Code</th><th>Name</th><th>Item</th><th>Qty</th><th>Remarks</th></tr></thead>
-              <tbody>
-                ${waives.map(row => `
-                    <tr>
-                        <td>${text(row.employee_code)}</td>
-                        <td>${text(row.employee_name)}</td>
-                        <td>${text(row.item_name)}</td>
-                        <td>${text(row.quantity)}</td>
-                        <td class="reason">${text(row.remarks)}</td>
-                    </tr>
-                `).join('') || `<tr><td colspan="5" class="empty">No live waives.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        </div>
     `;
 
     renderArchiveManager();
@@ -117,7 +72,7 @@ function renderArchiveManager() {
     container.innerHTML = `
         <div class="panel">
           <div class="panel-title-row">
-            <h3>Archive Manager</h3>
+            <h3>Saved Payroll Registers</h3>
           </div>
           <div class="table-wrap">
             <table>
@@ -166,11 +121,11 @@ function renderArchiveSnapshot() {
 
     if (!currentArchiveData) {
         const archiveCount = (state.payrollArchives || []).length;
-        container.innerHTML = `
+        container.innerHTML = archiveCount > 0 ? `
             <div class="panel" style="padding: 24px; text-align: center; color: var(--muted);">
-                ${archiveCount > 0 ? 'Open an archive from Archive Manager to view its read-only snapshot.' : 'No payroll register archives saved yet.'}
+                Open a saved payroll register to view its read-only snapshot.
             </div>
-        `;
+        ` : "";
         return;
     }
 
@@ -275,6 +230,7 @@ async function openArchive(archiveId) {
 }
 
 window.openArchiveRegisterModal = function() {
+    if (!(state?.livePayrollRecords || []).length) return toast("No live payroll records to archive.");
     document.getElementById("archiveRegisterForm").reset();
     document.getElementById("archiveRegisterModal").classList.add("show");
 };
