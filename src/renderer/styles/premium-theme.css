@@ -1746,3 +1746,19 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
 @media (max-width: 1000px) {
   .view[id^="analytics_"] .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#analytics_detailed_report .report-information-list {
+  display: grid;
+  grid-template-columns: minmax(150px, max-content) minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 0;
+  padding: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+#analytics_detailed_report .report-information-list dt { font-weight: 600; color: var(--ink); }
+#analytics_detailed_report .report-information-list dd { margin: 0; color: var(--muted); }
+@media (max-width: 700px) {
+  #analytics_detailed_report .report-information-list { grid-template-columns: 1fr; gap: 3px; }
+  #analytics_detailed_report .report-information-list dd:not(:last-child) { margin-bottom: 8px; }
+}

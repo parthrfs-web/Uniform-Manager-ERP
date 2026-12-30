@@ -19,7 +19,10 @@ for (const mode of [...modes, 'payroll_summary', 'detailed_report']) {
 }
 assert.match(html, /<label>Distribution Month<select name="distributionMonth"/);
 assert.match(html, /<label>Deduction Record Month<select name="deductionMonth"/);
-assert.match(html, /<details class="advanced-filters report-information"[^>]*><summary>Report Information/);
+assert.match(html, /<details class="advanced-filters report-information"[^>]*>\s*<summary>Report Information/);
+assert.match(html, /<dt>For Month of<\/dt><dd>Uniform distribution month/);
+assert.match(html, /<dt>Deducted in Month of<\/dt><dd>Month the deduction was recorded, not the payroll processing month/);
+assert.match(html, /<dt>Register Serial<\/dt><dd>Not available in employee records/);
 assert.match(html, /id="btn_edit_detailed_report_rates"[^>]*>Edit Rules &amp; Prices/);
 
 const nodes = new Map();

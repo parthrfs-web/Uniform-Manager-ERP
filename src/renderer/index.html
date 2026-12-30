@@ -838,7 +838,14 @@
           <button id="btn_export_analytics_detailed_report" type="button" class="secondary" disabled>Export Excel</button></div>
             </div>
           </form>
-          <details class="advanced-filters report-information" style="margin-top: 12px;"><summary>Report Information</summary><p class="muted">“For Month of” is the distribution period. “Deducted in Month of” is the month the deduction was recorded in the app, not a separately recorded payroll processing month. Register serial is not available in employee records.</p></details>
+          <details class="advanced-filters report-information" style="margin-top: 12px;">
+            <summary>Report Information</summary>
+            <dl class="report-information-list">
+              <dt>For Month of</dt><dd>Uniform distribution month.</dd>
+              <dt>Deducted in Month of</dt><dd>Month the deduction was recorded, not the payroll processing month.</dd>
+              <dt>Register Serial</dt><dd>Not available in employee records.</dd>
+            </dl>
+          </details>
         </div>
         <div id="content_analytics_detailed_report">
           <div class="panel flush" style="padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px;">Generate a report to view finalized deduction details.</div>
