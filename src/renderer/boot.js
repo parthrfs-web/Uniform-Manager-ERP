@@ -13,13 +13,13 @@ const views = {
   reset: ["Data Management", "Backup, restore, or securely reset application data."],
   
   // Analytics
-  analytics_monthly: ["Monthly Analytics", "Analyze distribution data filtered strictly by Month & Year."],
-  analytics_yearly: ["Yearly Analytics", "View global distribution operations overview across an entire year."],
-  analytics_unit: ["Unit Wise Analytics", "Pinpoint distribution costs, trends, and top items by client branch."],
-  analytics_item: ["Item Wise Analytics", "Track inventory item distribution lifecycles globally."],
-  analytics_employee: ["Employee Wise Analytics", "Review long-term history and costs attached to specific personnel."],
-  analytics_payroll_summary: ["Deduction Report", "Generate dynamic Excel exports for payroll deductions with live inventory columns."],
-  analytics_detailed_report: ["Detailed Report", "Employee-wise finalized deductions with dynamic item quantities and rate details."]
+  analytics_monthly: ["Monthly Analytics", "View and export uniform distribution reports."],
+  analytics_yearly: ["Yearly Analytics", "View and export uniform distribution reports."],
+  analytics_unit: ["Unit Wise Analytics", "View and export uniform distribution reports."],
+  analytics_item: ["Item Wise Analytics", "View and export uniform distribution reports."],
+  analytics_employee: ["Employee Wise Analytics", "View and export uniform distribution reports."],
+  analytics_payroll_summary: ["Deduction Report", "View and export monthly salary deductions."],
+  analytics_detailed_report: ["Detailed Report", "View employee-wise approved deduction details."]
 };
 
 const uniformReportViews = ["analytics_monthly", "analytics_yearly", "analytics_unit", "analytics_item", "analytics_employee"];

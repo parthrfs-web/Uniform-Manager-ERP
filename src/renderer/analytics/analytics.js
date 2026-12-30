@@ -25,21 +25,27 @@ function formatCost(val) {
 
 function createSummaryCardsHTML(summary) {
     return `
-        <div class="mini-stats" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); margin-bottom: 24px;">
-            <article><span>Total Employees</span><strong>${summary.total_employees || 0}</strong></article>
-            <article><span>Total Units</span><strong>${summary.total_units || 0}</strong></article>
-            <article><span>Items Types</span><strong>${summary.total_items_issued || 0}</strong></article>
-            <article><span>Total Qty</span><strong>${summary.total_quantity_issued || 0}</strong></article>
-            <article><span>Transactions</span><strong>${summary.total_transactions || 0}</strong></article>
-            <article><span>Avg Qty/Emp</span><strong>${Number(summary.average_issue_per_employee || 0).toFixed(1)}</strong></article>
-            <article><span>Pending Qty</span><strong class="text-amber">${summary.pending_qty_count || 0}</strong></article>
-            <article><span>Total Ded Cases</span><strong class="text-red">${summary.deduction_count || 0}</strong></article>
-            <article><span>Total Waived</span><strong class="text-green">${summary.waiver_count || 0}</strong></article>
-            <article><span>Current Issue Value</span><strong>${formatCost(summary.total_distribution_cost)}</strong></article>
-            <article><span>Recovery Amt</span><strong class="text-red">${formatCost(summary.total_recovery_amount)}</strong></article>
-            <article><span>Waived Value (Current)</span><strong class="text-green">${formatCost(summary.total_waived_amount)}</strong></article>
+        <div class="mini-stats report-summary-grid">
+            <article><span>Employees</span><strong>${summary.total_employees || 0}</strong></article>
+            <article><span>Units</span><strong>${summary.total_units || 0}</strong></article>
+            <article><span>Items Issued</span><strong>${summary.total_quantity_issued || 0}</strong></article>
+            <article><span>Pending Quantity</span><strong class="text-amber">${summary.pending_qty_count || 0}</strong></article>
+            <article><span>Total Issue Value</span><strong>${formatCost(summary.total_distribution_cost)}</strong><small class="muted">Current valuation</small></article>
+            <article><span>Approved Deduction</span><strong class="text-green">${formatCost(summary.total_recovery_amount)}</strong></article>
         </div>
     `;
+}
+
+function createMoreStatisticsHTML(summary) {
+    return `<details class="panel report-disclosure"><summary>More Statistics</summary>
+        <div class="mini-stats report-summary-grid">
+            <article><span>Item Types</span><strong>${summary.total_items_issued || 0}</strong></article>
+            <article><span>Distribution Records</span><strong>${summary.total_transactions || 0}</strong></article>
+            <article><span>Average Items per Employee</span><strong>${Number(summary.average_issue_per_employee || 0).toFixed(1)}</strong></article>
+            <article><span>Deduction Cases</span><strong>${summary.deduction_count || 0}</strong></article>
+            <article><span>Waived Cases</span><strong>${summary.waiver_count || 0}</strong></article>
+            <article><span>Waived Value (Current)</span><strong>${formatCost(summary.total_waived_amount)}</strong></article>
+        </div></details>`;
 }
 
 function createHorizontalChart(title, data, valueKey = 'value') {
@@ -96,17 +102,15 @@ function createDetailedTable(data) {
             </tr>
         `;
     }).join('');
-    return `<div class="panel flush"><div class="panel-heading"><h3>Detailed Transactions</h3></div><div class="table-wrap" style="max-height: 500px; overflow: auto;"><table><thead><tr><th>Issue Date</th><th>FY / MTH</th><th>Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Qty</th><th>Current Rate</th><th>Issue Value</th><th>Approved Deduction</th><th>Status</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    return `<div class="panel flush"><div class="panel-heading"><h3>Distribution Records</h3></div><div class="table-wrap" style="max-height: 500px; overflow: auto;"><table><thead><tr><th>Record Date</th><th>Distribution Period</th><th>Employee Code</th><th>Name</th><th>Unit</th><th>Item</th><th>Quantity</th><th>Valuation Rate</th><th>Issue Value</th><th>Approved Deduction</th><th>Status</th><th>Remarks</th></tr></thead><tbody>${rows}</tbody></table></div><p class="muted report-table-note">Issue value uses the current actual price when available, otherwise the configured deduction rate or inventory cost. Approved deductions use saved amounts. Record date is when the entry was imported or recorded in the app, not necessarily the distribution date.</p></div>`;
 }
 
 function createDecisionRegisterHTML(type) {
     const pfx = `dr_${type}`;
-    const titles = { monthly: 'MONTHLY', yearly: 'YEARLY', unit: 'UNIT', item: 'ITEM', employee: 'EMPLOYEE' };
-    const title = `${titles[type]} REVIEW DECISION REGISTER`;
     return `
-    <div class="panel flush" style="margin-top: 24px; display: flex; flex-direction: column;">
+    <details class="panel report-disclosure"><summary>Review Decisions</summary>
         <div class="panel-heading" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 16px;">
-            <div><h3 style="margin: 0 0 4px 0;">${title}</h3><p style="margin: 0; color: var(--muted); font-size: 13px;">Approved recovery uses the payroll period; issue values and transaction rows use the distribution period.</p></div>
+            <p class="muted" style="margin: 0;">Approved deductions use the payroll period; distribution records use the distribution period.</p>
             <div style="display: flex; gap: 10px;">
                 <button type="button" class="secondary" id="btn_export_${pfx}_pdf">Export PDF</button>
                 <button type="button" class="secondary" id="btn_export_${pfx}_excel">Export Excel</button>
@@ -132,7 +136,7 @@ function createDecisionRegisterHTML(type) {
                 <tbody id="${pfx}_table_body"></tbody>
             </table>
         </div>
-    </div>`;
+    </details>`;
 }
 
 function updateDecisionRegister(type) {
@@ -159,10 +163,10 @@ function updateDecisionRegister(type) {
     });
 
     const sumHtml = `
-        <article><span>Total Deduct Cases</span><strong class="text-red">${deductCount}</strong></article>
-        <article><span>Total Hold Cases</span><strong class="text-blue">${holdCount}</strong></article>
-        <article><span>Total Waive Cases</span><strong class="text-green">${waiveCount}</strong></article>
-        <article><span>Total Recovery Amount</span><strong class="text-red">${formatCost(recoveryAmt)}</strong></article>
+        <article><span>Deducted Cases</span><strong class="text-red">${deductCount}</strong></article>
+        <article><span>Held Cases</span><strong class="text-blue">${holdCount}</strong></article>
+        <article><span>Waived Cases</span><strong class="text-green">${waiveCount}</strong></article>
+        <article><span>Approved Deduction</span><strong class="text-red">${formatCost(recoveryAmt)}</strong></article>
     `;
     const summaryEl = document.getElementById(`${pfx}_summary_cards`);
     if (summaryEl) summaryEl.innerHTML = sumHtml;
@@ -219,6 +223,8 @@ async function renderAnalytics(reportType, containerId, data) {
     }
 
     let html = createSummaryCardsHTML(data.summary);
+    html += createDetailedTable(data.table || data.timeline);
+    html += '<details class="panel report-disclosure"><summary>Distribution Breakdown</summary>';
 
     if (reportType === 'monthly') {
         html += `<div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin-bottom: 24px;">${createHorizontalChart('Item Distribution', data.itemWise)}${createHorizontalChart('Top 10 Units', data.unitWise)}${createHorizontalChart('Top 10 Employees', data.topEmployees)}</div>`;
@@ -234,8 +240,9 @@ async function renderAnalytics(reportType, containerId, data) {
         html += `<div style="display: grid; grid-template-columns: 1fr; gap: 18px; margin-bottom: 24px;">${createHorizontalChart('Employee History Items', data.itemWise)}</div>`;
     }
 
-    html += createDetailedTable(data.table || data.timeline);
+    html += "</details>";
     html += createDecisionRegisterHTML(reportType);
+    html += createMoreStatisticsHTML(data.summary);
     
     container.innerHTML = html;
     updateDecisionRegister(reportType);
@@ -510,9 +517,11 @@ document.addEventListener('submit', async (e) => {
                 renderAnalytics(reportType, `content_analytics_${reportType}`, data);
             }
             
-            if (btn) btn.disabled = false;
+            const deductionReport = reportType === "payroll_summary" || reportType === "detailed_report";
+            const noDeductions = deductionReport && !data?.rows?.length;
+            if (btn) btn.disabled = noDeductions;
             if (typeof stopProgress === 'function') stopProgress();
-            if (typeof toast === 'function') toast("Report generated successfully.");
+            if (typeof toast === 'function') toast(noDeductions ? "No deductions found for the selected period or filters." : "Report generated successfully.");
         } catch (err) {
             if (typeof stopProgress === 'function') stopProgress();
             if (typeof showImportError === 'function') showImportError(err.message || "Failed to generate report.");

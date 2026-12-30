@@ -582,10 +582,10 @@
                 </select>
             </label>
             <form id="form_analytics_monthly" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
                     
-                    <select name="month" required>
+                    <label class="report-filter-label">Month<select name="month" required>
                         <option value="">Select Month</option>
                         <option value="1">January</option><option value="2">February</option>
                         <option value="3">March</option><option value="4">April</option>
@@ -593,15 +593,15 @@
                         <option value="7">July</option><option value="8">August</option>
                         <option value="9">September</option><option value="10">October</option>
                         <option value="11">November</option><option value="12">December</option>
-                    </select>
+                    </select></label>
                     
-                    <button type="submit" class="primary">Generate Report</button>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_monthly" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -614,9 +614,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_monthly" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_monthly"></div>
       </section>
@@ -634,15 +631,15 @@
                 </select>
             </label>
             <form id="form_analytics_yearly" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_yearly" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -655,9 +652,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_yearly" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_yearly"></div>
       </section>
@@ -675,13 +669,13 @@
                 </select>
             </label>
             <form id="form_analytics_unit" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
-                    <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit Name" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <label class="report-filter-label">Unit<input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit Name" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_unit" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -690,7 +684,7 @@
                             <option value="7">July</option><option value="8">August</option><option value="9">September</option>
                             <option value="10">October</option><option value="11">November</option><option value="12">December</option>
                         </select>
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
@@ -703,9 +697,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_unit" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_unit"></div>
       </section>
@@ -723,13 +714,13 @@
                 </select>
             </label>
             <form id="form_analytics_item" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (e.g. 2026)" required />
-                    <input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item Name" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+                    <label class="report-filter-label">Item<input type="text" name="item" data-smart-picker="items" autocomplete="off" placeholder="Item Name" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_item" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -739,7 +730,7 @@
                             <option value="10">October</option><option value="11">November</option><option value="12">December</option>
                         </select>
                         <input type="text" name="unit" data-smart-picker="units" autocomplete="off" placeholder="Unit (Optional)" />
-                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Emp Code (Optional)" />
+                        <input type="text" name="employee" data-smart-picker="employees" autocomplete="off" placeholder="Employee Code (Optional)" />
                         <select name="decisionStatus">
                             <option value="All">All Reviews</option>
                             <option value="OK">OK (No Excess)</option>
@@ -751,9 +742,6 @@
                     </div>
                 </details>
             </form>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_item" class="secondary" disabled>Export Excel</button>
         </div>
         <div id="content_analytics_item"></div>
       </section>
@@ -771,13 +759,13 @@
                 </select>
             </label>
             <form id="form_analytics_employee" class="analytics-form">
-                <div class="primary-filters">
-                    <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (Optional)" />
-                    <input type="text" name="employee" autocomplete="off" placeholder="Employee Code" required />
-                    <button type="submit" class="primary">Generate Report</button>
+                <div class="primary-filters report-primary-filters">
+                    <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Year (Optional)" /></label>
+                    <label class="report-filter-label">Employee Code<input type="text" name="employee" autocomplete="off" placeholder="Employee Code" required /></label>
+                    <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_employee" type="button" class="secondary" disabled>Export Excel</button></div>
                 </div>
                 <details class="advanced-filters">
-                    <summary>Advanced Filters</summary>
+                    <summary>More Filters</summary>
                     <div class="filter-grid">
                         <select name="month">
                             <option value="">Month (Optional)</option>
@@ -800,9 +788,6 @@
                 </details>
             </form>
         </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-            <button id="btn_export_analytics_employee" class="secondary" disabled>Export Excel</button>
-        </div>
         <div id="content_analytics_employee"></div>
       </section>
 
@@ -810,27 +795,24 @@
       <section class="view" id="analytics_payroll_summary">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
           <form id="form_analytics_payroll_summary" class="analytics-form">
-            <div class="primary-filters">
-              <input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="Financial Year (e.g. 2026)" required />
-              <select name="month" required>
-                <option value="">Select Month ▼</option>
+            <div class="primary-filters report-primary-filters">
+              <label class="report-filter-label">Year<input type="number" name="fy" data-smart-picker="fys" autocomplete="off" placeholder="e.g. 2026" required /></label>
+              <label class="report-filter-label">Month<select name="month" required>
+                <option value="">Select Month</option>
                 <option value="1">January</option><option value="2">February</option>
                 <option value="3">March</option><option value="4">April</option>
                 <option value="5">May</option><option value="6">June</option>
                 <option value="7">July</option><option value="8">August</option>
                 <option value="9">September</option><option value="10">October</option>
                 <option value="11">November</option><option value="12">December</option>
-              </select>
-              <button type="submit" class="primary">Generate Report</button>
+              </select></label>
+              <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_export_analytics_payroll_summary" type="button" class="secondary" disabled>Export Excel</button></div>
             </div>
           </form>
         </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-          <button id="btn_export_analytics_payroll_summary" class="secondary" disabled>Export Excel</button>
-        </div>
         <div id="content_analytics_payroll_summary">
           <div class="panel flush" style="padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px;">
-            Select a Financial Year and Month, then click "Generate Report" to view finalized deductions.
+            Select a year and month, then click "Generate Report" to view finalized deductions.
           </div>
         </div>
       </section>
@@ -839,27 +821,24 @@
       <section class="view" id="analytics_detailed_report">
         <div class="panel flush" style="padding: 18px; margin-bottom: 18px; background: #131922;">
           <form id="form_analytics_detailed_report" class="analytics-form">
-            <div class="filter-grid">
-              <select name="financialYear" id="detailedReportFinancialYear"><option value="">All Financial Years</option></select>
-              <select name="distributionMonth">
-                <option value="">All Distribution Months</option>
+            <div class="filter-grid detailed-report-filters">
+              <label>Financial Year<select name="financialYear" id="detailedReportFinancialYear"><option value="">All Financial Years</option></select></label>
+              <label>Distribution Month<select name="distributionMonth">
+                <option value="">All months</option>
                 <option value="1">January</option><option value="2">February</option><option value="3">March</option>
                 <option value="4">April</option><option value="5">May</option><option value="6">June</option>
                 <option value="7">July</option><option value="8">August</option><option value="9">September</option>
                 <option value="10">October</option><option value="11">November</option><option value="12">December</option>
-              </select>
-              <select name="deductionMonth" id="detailedReportDeductionMonth"><option value="">All deduction record months</option></select>
-              <select name="unit" id="detailedReportUnit"><option value="">All Units</option></select>
-              <input type="text" name="employeeCode" placeholder="Employee Code" autocomplete="off" />
-              <input type="text" name="employeeName" placeholder="Employee Name" autocomplete="off" />
-              <button type="submit" class="primary">Generate Report</button>
+              </select></label>
+              <label>Deduction Record Month<select name="deductionMonth" id="detailedReportDeductionMonth"><option value="">All months</option></select></label>
+              <label>Unit<select name="unit" id="detailedReportUnit"><option value="">All Units</option></select></label>
+              <label>Employee Code<input type="text" name="employeeCode" placeholder="Employee Code" autocomplete="off" /></label>
+              <label>Employee Name<input type="text" name="employeeName" placeholder="Employee Name" autocomplete="off" /></label>
+              <div class="report-actions"><button type="submit" class="primary">Generate Report</button><button id="btn_edit_detailed_report_rates" type="button" class="secondary" disabled>Edit Rules &amp; Prices</button>
+          <button id="btn_export_analytics_detailed_report" type="button" class="secondary" disabled>Export Excel</button></div>
             </div>
           </form>
-          <p class="muted" style="margin: 12px 0 0;">“For Month of” is the distribution period. “Deducted in Month of” uses the deduction record creation month; the database does not retain a separate payroll processing month. Register serial is unavailable in the employee records.</p>
-        </div>
-        <div class="toolbar" style="justify-content: flex-end;">
-          <button id="btn_edit_detailed_report_rates" class="secondary" disabled>Edit Rates / Item Policies</button>
-          <button id="btn_export_analytics_detailed_report" class="secondary" disabled>Export Excel</button>
+          <details class="advanced-filters report-information" style="margin-top: 12px;"><summary>Report Information</summary><p class="muted">“For Month of” is the distribution period. “Deducted in Month of” is the month the deduction was recorded in the app, not a separately recorded payroll processing month. Register serial is not available in employee records.</p></details>
         </div>
         <div id="content_analytics_detailed_report">
           <div class="panel flush" style="padding: 32px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px;">Generate a report to view finalized deduction details.</div>
@@ -868,7 +847,7 @@
 
       <div class="modal-backdrop" id="detailedReportEditorBackdrop" aria-hidden="true">
         <div class="modal" style="width: min(980px, 96vw);">
-          <div class="modal-header"><div><h3>Edit Rates / Item Policies</h3><p>Values are saved to their existing policy or inventory records.</p></div><button type="button" class="secondary" data-close-detailed-report-editor>Close</button></div>
+          <div class="modal-header"><div><h3>Edit Rules &amp; Prices</h3><p>Values are saved to their existing policy or inventory records.</p></div><button type="button" class="secondary" data-close-detailed-report-editor>Close</button></div>
           <form id="detailedReportEditorForm"><div class="candidate-list" id="detailedReportEditorContent" style="overflow:auto; max-height:60vh;"></div>
             <div class="modal-footer"><span id="detailedReportEditorMessage" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" data-close-detailed-report-editor>Cancel</button><button type="submit" class="primary" id="saveDetailedReportValues">Save and Recalculate</button></div>
           </form>

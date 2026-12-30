@@ -1710,3 +1710,39 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   padding: 7px 10px;
 }
 #deductions #payrollArchiveContent:empty { display: none; }
+
+/* Report-only layout: preserve all filter and export controls. */
+.view[id^="analytics_"] .report-summary-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+.view[id^="analytics_"] .report-primary-filters { align-items: end; }
+.view[id^="analytics_"] .report-filter-label {
+  display: grid; gap: 6px; flex: 1 1 180px; min-width: 0;
+}
+.view[id^="analytics_"] .report-filter-label input,
+.view[id^="analytics_"] .report-filter-label select { width: 100%; }
+.view[id^="analytics_"] .report-actions {
+  display: flex; align-items: center; justify-content: flex-end;
+  flex-wrap: wrap; gap: 10px; margin-left: auto;
+}
+#analytics_detailed_report .detailed-report-filters {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: end;
+}
+#analytics_detailed_report .detailed-report-filters label {
+  display: grid; gap: 6px; min-width: 0;
+}
+#analytics_detailed_report .detailed-report-filters label input,
+#analytics_detailed_report .detailed-report-filters label select { width: 100%; }
+#analytics_detailed_report .detailed-report-filters .report-actions { grid-column: 1 / -1; }
+.view[id^="analytics_"] .report-disclosure { margin-top: 18px; }
+.view[id^="analytics_"] .report-disclosure > summary {
+  cursor: pointer; font-weight: 600; padding: 4px 0;
+}
+.view[id^="analytics_"] .report-disclosure[open] > summary { margin-bottom: 16px; }
+.view[id^="analytics_"] .report-disclosure:not([open]) > :not(summary) { display: none; }
+.view[id^="analytics_"] .report-table-note { padding: 0 16px 14px; }
+@media (max-width: 1000px) {
+  .view[id^="analytics_"] .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
