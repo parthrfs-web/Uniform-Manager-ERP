@@ -1762,3 +1762,64 @@ tbody tr:hover { background: rgba(212, 175, 55, .075); }
   #analytics_detailed_report .report-information-list { grid-template-columns: 1fr; gap: 3px; }
   #analytics_detailed_report .report-information-list dd:not(:last-child) { margin-bottom: 8px; }
 }
+
+/* Employee identity worklist: keep evidence available without widening the page. */
+#employee_identity_reviews .identity-review-overview {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px;
+  padding: 12px 18px;
+}
+#employee_identity_reviews .identity-review-overview strong { font-size: 24px; color: var(--ink); }
+#employee_identity_reviews .identity-review-overview p { margin: 0; }
+#employee_identity_reviews .identity-review-filters {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px;
+}
+#employee_identity_reviews #identityReviewSearch { flex: 1 1 240px; min-width: 0; }
+#employee_identity_reviews .identity-review-list { display: grid; gap: 14px; min-width: 0; }
+#employee_identity_reviews .identity-review-case {
+  display: grid; gap: 12px; min-width: 0; margin: 0; padding: 16px;
+  overflow-wrap: anywhere;
+}
+#employee_identity_reviews .identity-case-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+#employee_identity_reviews .identity-case-heading h3,
+#employee_identity_reviews .identity-reason,
+#employee_identity_reviews .identity-record h4,
+#employee_identity_reviews .identity-record p,
+#employee_identity_reviews .identity-resolution p { margin: 0; }
+#employee_identity_reviews .identity-conflict {
+  display: grid; gap: 5px; padding: 12px 14px; border: 1px solid #be4b4b;
+  border-left-width: 4px; border-radius: 8px; background: #381e1e; color: #ffd1d1;
+}
+#employee_identity_reviews .identity-record-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start;
+}
+#employee_identity_reviews .identity-record-grid > *,
+#employee_identity_reviews [data-candidate-panel],
+#employee_identity_reviews .identity-record,
+#employee_identity_reviews .identity-evidence { min-width: 0; max-width: 100%; }
+#employee_identity_reviews .identity-record { display: grid; gap: 10px; padding: 14px; margin: 0; }
+#employee_identity_reviews .identity-field-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 14px;
+}
+#employee_identity_reviews .identity-field-grid > span { min-width: 0; overflow-wrap: anywhere; }
+#employee_identity_reviews .identity-evidence { margin: 0; }
+#employee_identity_reviews .identity-evidence > summary { cursor: pointer; color: var(--muted); }
+#employee_identity_reviews .identity-evidence[open] > summary { margin-bottom: 8px; }
+#employee_identity_reviews .identity-evidence:not([open]) > :not(summary) { display: none; }
+#employee_identity_reviews .identity-evidence .table-wrap { max-width: 100%; overflow: auto; }
+#employee_identity_reviews .identity-evidence ul { padding-left: 20px; margin: 8px 0; }
+#employee_identity_reviews .identity-evidence p { margin: 8px 0 0; }
+#employee_identity_reviews .identity-resolution {
+  border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px;
+}
+#employee_identity_reviews .identity-resolution-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#employee_identity_reviews .identity-resolution-actions button { white-space: normal; }
+#employee_identity_reviews .identity-new-code,
+#employee_identity_reviews .identity-candidate-select { display: grid; gap: 6px; max-width: 460px; min-width: 0; }
+#employee_identity_reviews .identity-new-code input,
+#employee_identity_reviews .identity-candidate-select select { width: 100%; min-width: 0; }
+#issues .uniform-records-legend { margin: 12px 0; font-size: 13px; }
+@media (max-width: 1100px) {
+  #employee_identity_reviews .identity-record-grid { grid-template-columns: minmax(0, 1fr); }
+}

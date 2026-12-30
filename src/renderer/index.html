@@ -154,9 +154,9 @@
       <!-- Distribution Register View -->
       <section class="view" id="issues">
         <div class="mini-stats">
-          <article><span>Shown Rows</span><strong id="distributionVisibleCount">0</strong><small>employee/month rows</small></article>
-          <article><span>Issued Entries</span><strong id="distributionEntryCount">0</strong><small>positive item quantities</small></article>
-          <article><span>Item Columns</span><strong id="distributionItemCount">0</strong><small>uniform item types</small></article>
+          <article><span>Records Shown</span><strong id="distributionVisibleCount">0</strong></article>
+          <article><span>Item Entries</span><strong id="distributionEntryCount">0</strong></article>
+          <article><span>Item Types</span><strong id="distributionItemCount">0</strong></article>
         </div>
         <div class="panel">
           <div class="panel-title-row">
@@ -167,6 +167,7 @@
               <button class="secondary" data-export="history">Export Excel</button>
             </div>
           </div>
+          <p class="muted uniform-records-legend">Item cells: issued / allowed quantity · 0 = none issued (when a policy exists) · No Policy = no allowance configured</p>
           <div class="table-wrap">
             <table id="issueMatrixTable">
               <thead id="issueMatrixHead"></thead>
