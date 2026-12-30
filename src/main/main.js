@@ -7,7 +7,7 @@ const { createDatabase } = require("./database/database");
 const { localDateKey, millisecondsUntilNextLocalDay } = require("./database/hold-review-dates");
 const { exportToExcel, exportAnalyticsExcel, exportDecisionRegisterPdf } = require('./services/export-engine');
 const { applyBulkPolicyChange, persistThenRecalculate } = require('./services/review-queue-updates');
-const { buildValidatedImport } = require("./import/smart-importer");
+const { buildValidatedImport, skippedDuplicateImportSummary } = require("./import/smart-importer");
 const { ImportPreviewSession } = require("./import/preview-session");
 const { parseActualPriceFile } = require("./services/actual-price-import");
 const { runImportWorker } = require("./import/worker-runner");
@@ -265,11 +265,6 @@ ipcMain.handle("app:commitImport", async (event, commitRequest = {}) => {
       const start = Date.now();
       const safeData = importPreviewSession.require(commitRequest);
 
-      if (safeData.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
-        importPreviewSession.invalidate();
-        throw new Error(safeData.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
-      }
-
       const sendImportProgress = (data) => event.sender.send("import-progress", {
         operationTitle: "Importing Uniform Records",
         operationDescription: "Saving validated employees and distributions, then calculating review quantities.",
@@ -282,23 +277,27 @@ ipcMain.handle("app:commitImport", async (event, commitRequest = {}) => {
       await yieldEventLoop();
 
       const forceDuplicateAsNew = Boolean(commitRequest?.forceDuplicateAsNew);
-      safeData.summary.duplicateAsNew = Boolean(forceDuplicateAsNew && safeData.summary.duplicate);
-      const reconciliationActions = commitRequest?.reconciliationActions || {};
-      const currentReconciliation = db.previewUniformIssueReconciliation(safeData.validIssues, safeData.summary.filePath);
-      if (!forceDuplicateAsNew && safeData.summary.importHash && typeof db.hasImportHash === 'function' && db.hasImportHash(safeData.summary.importHash)
-          && !(safeData.employeeIdentityReviews || []).length
-          && currentReconciliation.inserts.length === 0 && currentReconciliation.reconciliationCases.length === 0) {
-        if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(safeData.summary.importHash, safeData.summary.detectedItems || []);
-        // A duplicate workbook adds no distribution rows, but running the same
-        // idempotent evaluator repairs a queue left stale by an earlier import
-        // or a previously missing policy synchronization.
-        await db.recalculateReviews(buildProgressCb(event, "Refreshing Review Queue"));
-        safeData.summary.duplicate = true; 
-        safeData.summary.inserted = 0; 
-        safeData.summary.updated = 0; 
-        safeData.summary.skipped = safeData.summary.totalWorksheetRows || 0;
+      const duplicateNow = Boolean(safeData.summary.importHash && db.hasImportHash(safeData.summary.importHash));
+      if (safeData.summary.duplicate && !duplicateNow) {
         importPreviewSession.invalidate();
-        return { canceled: false, summary: safeData.summary, state: db.getState() };
+        throw new Error("The saved import history changed. Please reopen the workbook preview before importing.");
+      }
+      safeData.summary.duplicate = duplicateNow;
+      safeData.summary.duplicateAsNew = Boolean(forceDuplicateAsNew && duplicateNow);
+      const reconciliationActions = commitRequest?.reconciliationActions || {};
+
+      // A completed workbook is a no-op by default, even when live records
+      // have been edited, deleted, renamed, or linked since its first import.
+      if (!forceDuplicateAsNew && duplicateNow) {
+        if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(safeData.summary.importHash, safeData.summary.detectedItems || []);
+        await db.recalculateReviews(buildProgressCb(event, "Refreshing Review Queue"));
+        importPreviewSession.invalidate();
+        return { canceled: false, summary: skippedDuplicateImportSummary(safeData.summary), state: db.getState() };
+      }
+
+      if (safeData.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
+        importPreviewSession.invalidate();
+        throw new Error(safeData.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
       }
 
       const approvedReconciliation = db.validateUniformIssueReconciliation(safeData.validIssues, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: safeData.summary.filePath });

@@ -976,6 +976,19 @@ function buildValidatedImport(parsed, allEmployees = [], codeAliases = [], ident
   };
 }
 
+function skippedDuplicateImportSummary(summary) {
+  return {
+    ...summary,
+    duplicate: true, duplicateAsNew: false,
+    inserted: 0, updated: 0,
+    skipped: summary.totalWorksheetRows || summary.totalRows || 0,
+    insertedDistributions: 0, updatedDistributions: 0,
+    newDistributionCount: 0, changedDistributionCount: 0,
+    skippedDuplicateDistributions: Number(summary.generatedIssues || 0),
+    employeeIdentityReviewCount: 0, generatedReviews: 0,
+  };
+}
+
 function importWorkbook(filePath, db, options = {}) {
   const start = Date.now();
   const currentState = db.getState();
@@ -987,21 +1000,20 @@ function importWorkbook(filePath, db, options = {}) {
   const summary = { ...parsed.summary, ...validated.stats };
   const forceDuplicateAsNew = Boolean(options?.forceDuplicateAsNew);
 
+  // The hash describes the original parsed worksheet, not the current edited
+  // database. A completed batch must never be replayed implicitly.
+  if (!forceDuplicateAsNew && summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)) {
+    if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(summary.importHash, summary.detectedItems || []);
+    // Preserve the existing catalog/queue refresh without replaying source rows.
+    if (typeof db.recalculateReviews === 'function') db.recalculateReviews();
+    return skippedDuplicateImportSummary(summary);
+  }
+
   if (validated.validationErrors.some(e => e.reason.includes("CRITICAL AUDIT FAILURE"))) {
       throw new Error(validated.validationErrors.find(e => e.reason.includes("CRITICAL AUDIT FAILURE")).reason);
   }
 
   const reconciliation = db.previewUniformIssueReconciliation(validated.validIssues, summary.filePath);
-  if (!forceDuplicateAsNew && summary.importHash && typeof db.hasImportHash === "function" && db.hasImportHash(summary.importHash)
-      && !(validated.employeeIdentityReviews || []).length
-      && reconciliation.inserts.length === 0 && reconciliation.reconciliationCases.length === 0) {
-    if (typeof db.syncDuplicateImportDetectedItems === 'function') db.syncDuplicateImportDetectedItems(summary.importHash, summary.detectedItems || []);
-    // Re-evaluate persisted distributions on duplicate imports too. The
-    // authoritative recalculator is idempotent and can repair stale queues.
-    if (typeof db.recalculateReviews === 'function') db.recalculateReviews();
-    return { ...summary, duplicate: true, inserted: 0, updated: 0, skipped: summary.totalWorksheetRows || summary.totalRows || 0 };
-  }
-
   const reconciliationActions = options?.reconciliationActions || {};
   const approvedReconciliation = db.validateUniformIssueReconciliation(validated.validIssues, reconciliationActions, { forceDuplicateAsNew, sourceFilePath: summary.filePath });
   summary.newDistributionCount = reconciliation.inserts.length;
@@ -1060,4 +1072,4 @@ function importWorkbook(filePath, db, options = {}) {
   return summary;
 }
 
-module.exports = { parseIssuePeriod, parseCandidate, inspectWorkbook, importWorkbook, buildValidatedImport, buildEmployeeIdentity };
+module.exports = { parseIssuePeriod, parseCandidate, inspectWorkbook, importWorkbook, buildValidatedImport, buildEmployeeIdentity, skippedDuplicateImportSummary };
