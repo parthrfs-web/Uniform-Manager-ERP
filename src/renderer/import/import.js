@@ -193,8 +193,12 @@ document.getElementById("confirmImportBtn")?.addEventListener("click", async () 
     const identityNotice = document.getElementById("previewIdentityReview");
     const identityCount = Number(currentPreviewData.summary.employeeIdentityReviewCount || 0);
     if (identityNotice) {
-      identityNotice.style.display = identityCount ? "block" : "none";
-      identityNotice.textContent = identityCount ? `${identityCount} employee identity case(s) will be staged in Employee Identity Review. Their incoming distribution rows will remain unassigned until you decide.` : "";
+      const missingUnits = Number(currentPreviewData.summary.missingUnitRows || 0);
+      const messages = [];
+      if (identityCount) messages.push(`${identityCount} identity case(s) will be staged in Duplicate Employees. Conflicting incoming distributions remain staged until you decide.`);
+      if (missingUnits) messages.push(`${missingUnits} source row(s) have a missing unit. Records are retained; correct them in Employees before deduction approval.`);
+      identityNotice.style.display = messages.length ? "block" : "none";
+      identityNotice.textContent = messages.join(" ");
     }
 
     const reconciliation = currentPreviewData.reconciliation || { inserts: [], unchanged: [], reconciliationCases: [], duplicateExistingRows: 0 };
@@ -228,8 +232,8 @@ document.getElementById("confirmImportBtn")?.addEventListener("click", async () 
     }
     
     document.getElementById("previewErrorRows").innerHTML = currentPreviewData.validationErrors.map(e => `
-        <tr><td>${e.row}</td><td>${escapeHtml(e.employee_code)}</td><td>${escapeHtml(e.employee_name)}</td><td class="reason">${escapeHtml(e.reason)}</td></tr>
-    `).join("") || `<tr><td colspan="4" class="empty">No validation errors found on worksheet.</td></tr>`;
+        <tr><td>${e.row}</td><td>${escapeHtml(e.employee_code)}</td><td>${escapeHtml(e.employee_name)}</td><td class="${e.severity === "warning" ? "text-amber" : "reason"}">${escapeHtml(e.reason)}</td></tr>
+    `).join("") || `<tr><td colspan="4" class="empty">No validation issues found on worksheet.</td></tr>`;
     
     document.getElementById("importPreviewModal").classList.add("show");
   } catch (error) {

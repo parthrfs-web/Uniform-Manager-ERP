@@ -379,7 +379,7 @@ ipcMain.handle("app:commitImport", async (event, commitRequest = {}) => {
       await yieldEventLoop();
 
       safeData.summary.durationMs = (safeData.durationMs || 0) + (Date.now() - start);
-      safeData.summary.failedCount = safeData.validationErrors.length;
+      safeData.summary.failedCount = safeData.validationErrors.filter(e => e.severity !== "warning").length;
       safeData.summary.duplicateCount = safeData.summary.duplicateWorksheetRows || 0;
       if (typeof db.completeImport === 'function') db.completeImport(importId, safeData.summary);
 
@@ -639,7 +639,7 @@ ipcMain.handle("app:deleteUniformIssue", (_event, id) => handleSafe(() => { db.d
 ipcMain.handle("app:bulkDeleteUniformIssues", (_event, ids) => handleSafe(() => { db.bulkDeleteUniformIssues(ids); return db.getState(); }));
 
 ipcMain.handle("app:openDeductionReport", (_event, filePath) => handleSafe(async () => { if (!filePath) throw new Error("No report path provided."); const result = await shell.openPath(filePath); if (result) throw new Error(result); return true; }));
-ipcMain.handle("app:updateEmployee", (_event, employee) => handleSafe(() => { db.updateEmployee(employee); return db.getState(); }));
+ipcMain.handle("app:updateEmployee", (_event, employee) => handleSafe(() => { db.updateEmployee(employee); db.recalculateReviewsForEmployee(String(employee.employee_code || "").trim()); return db.getState(); }));
 ipcMain.handle("app:deleteEmployee", (_event, employeeCode) => handleSafe(() => { db.deleteEmployee(employeeCode); return db.getState(); }));
 ipcMain.handle("app:resetOperationalData", () => handleSafe(async () => {
   const result = await dialog.showMessageBox(BrowserWindow.getFocusedWindow(), { type: "warning", buttons: ["Cancel", "Yes, Reset"], defaultId: 0, cancelId: 0, title: "Reset", message: "Confirm reset?", noLink: true });

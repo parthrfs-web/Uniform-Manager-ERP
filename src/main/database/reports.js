@@ -284,7 +284,9 @@ module.exports = ({ db, dbPath, scalar, all, save, audit, now, normalizeLabel, i
       `);
 
       // Dashboard totals cover all records, not only the displayed matrix page.
-      const employees = all("SELECT * FROM employees ORDER BY updated_at DESC");
+      const employees = all(`SELECT e.*, COALESCE(m.missing_unit_issue_count,0) AS missing_unit_issue_count
+          FROM employees e LEFT JOIN (SELECT employee_code, COUNT(*) AS missing_unit_issue_count FROM uniform_issues WHERE trim(COALESCE(unit,''))='' GROUP BY employee_code) m ON m.employee_code=e.employee_code
+          ORDER BY e.updated_at DESC`);
       const distinct = (values) => new Set(values.map(value => String(value ?? '').trim().toUpperCase()).filter(Boolean)).size;
       const dashboardCounts = {
         excessEmployees: distinct(distributionRows.filter(row => row.total_excess > 0).map(row => row.employee_code)),
