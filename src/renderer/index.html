@@ -98,7 +98,7 @@
         <div class="stats dashboard-stats" id="dashboardStats">
           <article><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-user"/></svg></span><span>Active Employees</span></div><strong id="dashActiveEmployees">0</strong></article>
           <article class="metric-critical"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-clipboard"/></svg></span><span>Pending Approvals</span></div><strong id="dashPendingReviews">0</strong></article>
-          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Missing Rates</span></div><strong id="dashMissingRates">0</strong><button id="dashFixRatesBtn" type="button" class="secondary" hidden onclick="setView('policies'); document.getElementById('missingRatesPanel').scrollIntoView({block:'start'})">Fix rates</button></article>
+          <article class="metric-warning"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-alert"/></svg></span><span>Missing Rates</span></div><strong id="dashMissingRates">0</strong><button id="dashFixRatesBtn" type="button" class="secondary" hidden onclick="setView('policies'); selectRulesTab('rates'); document.getElementById('missingRatesPanel').open = true; document.getElementById('missingRatesPanel').scrollIntoView({block:'start'})">Fix rates</button></article>
           <article class="metric-success"><div class="dashboard-stat-heading"><span class="dashboard-stat-icon"><svg><use href="#dash-icon-rupee"/></svg></span><span>Total Salary Deduction</span></div><strong id="dashRecovered">Rs. 0.00</strong></article>
         </div>
 
@@ -345,18 +345,14 @@
 
       <!-- Policies / Entitlements View -->
       <section class="view" id="policies">
-          <div class="panel workflow-settings">
-            <h3>What do you want to set?</h3>
-            <div class="workflow-jumps">
-              <button type="button" class="secondary" onclick="document.getElementById('annualLimitsPanel').scrollIntoView({block:'start'})"><strong>Free quantity</strong><small>How many items employees receive without deduction</small></button>
-              <button type="button" class="secondary" onclick="document.getElementById('unitRatesPanel').scrollIntoView({block:'start'})"><strong>Salary deduction rate</strong><small>Amount recovered from salary per extra item</small></button>
-              <button type="button" class="secondary" onclick="document.getElementById('actualItemPricesPanel').scrollIntoView({block:'start'})"><strong>Actual item price</strong><small>Company item value for reports, not salary deduction</small></button>
-              <button type="button" class="secondary" onclick="document.getElementById('managementToolsPanel')?.scrollIntoView({block:'start'})"><strong>Set rates for many units</strong><small>Apply the same rate to selected units</small></button>
-            </div>
-            <p class="muted">Example: Shoes cost ₹530, but the approved deduction rate is ₹300. One extra pair is deducted at ₹300, not ₹530. Changing a rate does not change already approved deductions.</p>
+          <div class="rules-tabs" role="tablist" aria-label="Rules and prices">
+            <button type="button" id="rulesTabFree" data-rules-tab="free" role="tab" aria-selected="true" aria-controls="rulesFreePanel">Free Quantities</button>
+            <button type="button" id="rulesTabRates" data-rules-tab="rates" role="tab" aria-selected="false" aria-controls="rulesRatesPanel" tabindex="-1">Deduction Rates</button>
+            <button type="button" id="rulesTabPrices" data-rules-tab="prices" role="tab" aria-selected="false" aria-controls="rulesPricesPanel" tabindex="-1">Actual Prices</button>
           </div>
+          <div id="rulesFreePanel" data-rules-panel="free" role="tabpanel" aria-labelledby="rulesTabFree">
           <div class="panel review-mode-panel entitlement-section">
-            <div class="panel-heading"><div><h3>How is the free quantity calculated?</h3><p>Choose the rule used to decide which issued items are extra. Change only if your company rules change.</p></div></div>
+            <div class="panel-heading"><div><h3>Free Quantity Calculation</h3><p>Changing the mode recalculates pending reviews.</p></div></div>
             <form id="reviewCalculationModeForm" class="policy-form">
               <select id="reviewCalculationMode" name="mode" aria-label="Pending Approvals Calculation Mode">
                 <option value="item_annual">Annual limit across all units</option>
@@ -373,16 +369,15 @@
               <div class="annual-bulk-toolbar">
                 <label for="annualBulkFinancialYear">Financial Year</label>
                 <select id="annualBulkFinancialYear" aria-label="Annual policy financial year"></select>
-                <button id="annualBulkEditBtn" class="secondary" type="button">Bulk Edit / Bulk Quantity Update</button>
+                <button id="annualBulkEditBtn" class="secondary" type="button">Bulk Edit</button>
                 <button id="annualBulkDownloadBtn" class="secondary" type="button">Download CSV Template</button>
-                <button id="annualBulkUploadBtn" class="secondary" type="button">Upload CSV Quantities</button>
+                <button id="annualBulkUploadBtn" class="secondary" type="button">Upload CSV</button>
                 <input id="annualBulkCsvInput" type="file" accept=".csv,text/csv" hidden />
               </div>
               <p id="annualBulkStatus" class="muted" role="status">Select a financial year to view all recognized item limits.</p>
-              <p class="muted annual-bulk-hint">Search the recognized item catalog, stage quantities for this financial year, then save all changes together.</p>
             </div>
-            <details class="advanced-filters annual-manual-policy">
-              <summary>Individual Policy Entry and Policy Record Maintenance</summary>
+            <details class="advanced-filters annual-manual-policy" id="annualManualEntry">
+              <summary>Add / Edit Annual Policy</summary>
               <form id="annualPolicyForm" class="policy-form">
                 <input name="id" type="hidden" />
                 <input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required />
@@ -391,8 +386,95 @@
                 <button class="primary" type="submit">Save Annual Policy</button>
                 <button id="cancelAnnualPolicyEditBtn" class="secondary" type="button">Clear</button>
               </form>
-              <div class="table-wrap"><table><thead><tr><th>Item</th><th>Financial Year</th><th>Allowed Quantity</th><th>Status</th><th>Actions</th></tr></thead><tbody id="annualPolicyRows"></tbody></table></div>
             </details>
+            <div class="rules-annual-records">
+              <input id="annualPolicySearch" type="search" aria-label="Search annual policies" placeholder="Search items" />
+              <p class="muted rules-note">Unconfigured default rows have a zero allowance until updated. A missing policy is a separate state.</p>
+              <div class="table-wrap rules-record-scroll"><table><thead><tr><th>Item</th><th>Financial Year</th><th>Allowed Quantity</th><th>Status</th><th>Actions</th></tr></thead><tbody id="annualPolicyRows"></tbody></table></div>
+            </div>
+          </div>
+        <div class="panel flush entitlement-section missing-annual-panel" id="missingAnnualPanel" hidden>
+          <div class="panel-heading">
+            <div>
+                <h3>Missing Annual Free Quantities</h3>
+                <p>Missing policies in pending reviews.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+                <thead><tr><th>Scope</th><th>Item</th><th>Financial Year</th><th>Pending Cases</th><th>Sample Employee</th><th>Action</th></tr></thead>
+              <tbody id="missingPolicyRows"></tbody>
+            </table>
+          </div>
+        </div>
+          </div>
+          <div id="rulesRatesPanel" data-rules-panel="rates" role="tabpanel" aria-labelledby="rulesTabRates" hidden>
+        <details class="panel entitlement-section rules-missing-rates" id="missingRatesPanel" hidden>
+          <summary><strong>Missing Deduction Rates</strong><span id="missingRatesSummary" class="muted">Pending quantities with missing or zero rates.</span></summary>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Item</th><th>Unit</th><th>Pending Quantity</th><th>Action</th></tr></thead>
+            <tbody id="missingDeductionRateRows"></tbody>
+          </table></div>
+        </details>
+        <div class="panel unit-policy-editor entitlement-section" id="unitRatesPanel">
+          <div class="panel-heading rules-rates-heading"><div><h3>Salary Deduction Rates by Unit</h3><p>Rates apply to extra items, not actual item prices. Approved deductions retain their saved amounts.</p><p id="unitAllowanceModeNote" class="muted"></p></div><button id="openBulkUpdateBtn" class="secondary" type="button">Bulk Update</button></div>
+          <form id="policyForm" class="policy-form">
+            <input name="id" type="hidden" />
+            <label class="policy-field">Unit / Client<input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required /></label>
+            <label class="policy-field">Item<input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required /></label>
+            <label class="policy-field">Free quantity per unit<input name="yearly_entitlement" type="number" min="0" step="1" placeholder="Free quantity per unit" aria-label="Free quantity per unit" required /></label>
+            <label class="policy-field">Deduction Rate (₹ per extra item)<input name="item_cost" type="number" min="0" step="0.01" placeholder="Deduction Rate" aria-label="Deduction Rate" required /></label>
+            <button id="savePolicyBtn" class="primary" type="submit">Save Policy</button>
+            <button id="cancelPolicyEditBtn" class="secondary" type="button">Clear</button>
+          </form>
+        </div>
+        <div class="policy-browser">
+          <div class="panel flush policy-units-panel">
+            <div class="panel-heading">
+              <div>
+                <h3>Units / Clients</h3>
+                <p>Select a unit to review its policies.</p>
+              </div>
+            </div>
+            <div class="policy-search">
+              <input id="policySearch" data-smart-picker="units" autocomplete="off" placeholder="Search unit, item or policy" />
+            </div>
+            <div id="policyUnitList" class="unit-list"></div>
+          </div>
+          <div class="panel flush">
+            <div class="panel-heading">
+              <div>
+                <h3 id="selectedPolicyUnitTitle">Policies</h3>
+                <p id="selectedPolicyUnitSubtitle">Choose a unit/client to view policies.</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Deduction Rate</th><th>Actions</th></tr></thead>
+                <tbody id="policyRows"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+          </div>
+          <div id="rulesPricesPanel" data-rules-panel="prices" role="tabpanel" aria-labelledby="rulesTabPrices" hidden>
+        <div class="panel flush entitlement-section" id="actualItemPricesPanel">
+          <div class="panel-heading"><div><h3>Actual Item Prices</h3><p>Enter the actual item value for issue-value reports. This is separate from salary deductions.</p></div></div>
+          <div class="toolbar" style="justify-content:space-between;padding:0 16px 14px;">
+            <input id="actualPriceSearch" type="search" placeholder="Search item name" style="max-width:280px;" />
+            <div class="row-actions">
+              <button type="button" class="secondary" id="addActualPriceRow">Add Item Price</button>
+              <button type="button" class="secondary" id="bulkEditActualPrices">Bulk Edit</button>
+              <button type="button" class="secondary" id="downloadActualPriceTemplate">Download Template</button>
+              <button type="button" class="secondary" id="exportActualPrices">Export Prices</button>
+              <button type="button" class="secondary" id="bulkImportActualPrices">Import Prices</button>
+            </div>
+          </div>
+          <form id="actualPricesForm">
+            <div class="table-wrap actual-price-table-scroll"><table><thead><tr><th>Item Name</th><th>Actual Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="actualPriceRows"></tbody></table></div>
+            <div class="toolbar" style="justify-content:flex-end;padding:14px 16px;"><span id="actualPricesStatus" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" id="cancelActualPriceEdits">Cancel Changes</button><button type="submit" class="primary" id="saveActualPrices" disabled>Save Changes</button></div>
+          </form>
+        </div>
           </div>
           <div class="modal-backdrop annual-bulk-backdrop" id="annualBulkModal" aria-hidden="true">
             <section class="modal annual-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="annualBulkModalTitle" aria-describedby="annualBulkModalDescription">
@@ -434,84 +516,6 @@
               </footer>
             </section>
           </div>
-        <div class="panel flush entitlement-section missing-annual-panel">
-          <div class="panel-heading">
-            <div>
-                <h3>Missing Annual Free Quantities</h3>
-                <p>Create item-wide annual policies for financial years found in the review queue.</p>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-                <thead><tr><th>Scope</th><th>Item</th><th>Financial Year</th><th>Pending Cases</th><th>Sample Employee</th><th>Action</th></tr></thead>
-              <tbody id="missingPolicyRows"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="panel entitlement-section" id="missingRatesPanel">
-          <div class="panel-heading"><div><h3>Fix Missing Salary Deduction Rates</h3><p>Pending quantities with no positive salary deduction rate. Configure each unit and item, or use Bulk Item Update for units with the same rate.</p></div></div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Item</th><th>Unit</th><th>Pending Quantity</th><th>Action</th></tr></thead>
-            <tbody id="missingDeductionRateRows"></tbody>
-          </table></div>
-        </div>
-        <div class="panel unit-policy-editor entitlement-section" id="unitRatesPanel">
-          <div class="panel-heading"><div><h3>Salary Deduction Rates by Unit</h3><p>Enter the salary deduction rate for each item and unit. The unit free quantity is used only in Unit-wise or Combined mode. Actual item price does not control deductions.</p></div></div>
-          <form id="policyForm" class="policy-form">
-            <input name="id" type="hidden" />
-            <label class="policy-field">Unit / Client<input name="unit" data-smart-picker="entitlement-units" data-empty-message="No units or clients are available in the database." autocomplete="off" placeholder="Select or search client / unit" required /></label>
-            <label class="policy-field">Item<input name="item_name" data-smart-picker="entitlement-items" data-empty-message="No items are available in the database." autocomplete="off" placeholder="Select or search item" required /></label>
-            <label class="policy-field">Free quantity per unit<input name="yearly_entitlement" type="number" min="0" step="1" placeholder="Free quantity per unit" aria-label="Free quantity per unit" required /></label>
-            <label class="policy-field">Deduction Rate (₹ per extra item)<input name="item_cost" type="number" min="0" step="0.01" placeholder="Deduction Rate" aria-label="Deduction Rate" required /></label>
-            <button id="savePolicyBtn" class="primary" type="submit">Save Policy</button>
-            <button id="cancelPolicyEditBtn" class="secondary" type="button">Clear</button>
-          </form>
-        </div>
-        <div class="policy-browser">
-          <div class="panel flush policy-units-panel">
-            <div class="panel-heading">
-              <div>
-                <h3>Units / Clients</h3>
-                <p>Select a unit to review its policies.</p>
-              </div>
-            </div>
-            <div class="policy-search">
-              <input id="policySearch" data-smart-picker="units" autocomplete="off" placeholder="Search unit, item or policy" />
-            </div>
-            <div id="policyUnitList" class="unit-list"></div>
-          </div>
-          <div class="panel flush">
-            <div class="panel-heading">
-              <div>
-                <h3 id="selectedPolicyUnitTitle">Policies</h3>
-                <p id="selectedPolicyUnitSubtitle">Choose a unit/client to view policies.</p>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Item</th><th>Allowed Qty</th><th>Deduction Rate</th><th>Actions</th></tr></thead>
-                <tbody id="policyRows"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        <div class="panel flush entitlement-section" id="actualItemPricesPanel" style="margin-top:18px;">
-          <div class="panel-heading"><div><h3>Actual Item Prices</h3><p>Enter the actual item value for issue-value reports. This is separate from salary deductions.</p></div></div>
-          <div class="toolbar" style="justify-content:space-between;padding:0 16px 14px;">
-            <input id="actualPriceSearch" type="search" placeholder="Search item name" style="max-width:280px;" />
-            <div class="row-actions">
-              <button type="button" class="secondary" id="addActualPriceRow">Add Item Price</button>
-              <button type="button" class="secondary" id="bulkEditActualPrices">Bulk Edit</button>
-              <button type="button" class="secondary" id="downloadActualPriceTemplate">Download Template</button>
-              <button type="button" class="secondary" id="exportActualPrices">Export Prices</button>
-              <button type="button" class="secondary" id="bulkImportActualPrices">Bulk Import Actual Prices</button>
-            </div>
-          </div>
-          <form id="actualPricesForm">
-            <div class="table-wrap actual-price-table-scroll"><table><thead><tr><th>Item Name</th><th>Actual Price</th><th>Status</th><th>Action</th></tr></thead><tbody id="actualPriceRows"></tbody></table></div>
-            <div class="toolbar" style="justify-content:flex-end;padding:14px 16px;"><span id="actualPricesStatus" class="muted" style="margin-right:auto;"></span><button type="button" class="secondary" id="cancelActualPriceEdits">Cancel Changes</button><button type="submit" class="primary" id="saveActualPrices" disabled>Save Changes</button></div>
-          </form>
-        </div>
         <div class="modal-backdrop annual-bulk-backdrop" id="actualPriceBulkBackdrop" aria-hidden="true">
           <section class="modal annual-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="actualPriceBulkTitle">
             <header class="modal-header">

@@ -166,6 +166,11 @@
     filteredPages = [];
     if (reportMode) setView(reportMode);
     else destination.click();
+    if (route === "policies" && typeof selectRulesTab === "function") {
+      if (/actual.*price/.test(query)) selectRulesTab("prices");
+      else if (/deduction rate|missing rate|unit policy|bulk update/.test(query)) selectRulesTab("rates");
+      else if (/annual|entitlement|free quantity/.test(query)) selectRulesTab("free");
+    }
     input.blur();
   }
 

@@ -16,6 +16,52 @@ let annualBulkSelectedKeys = new Set();
 let annualBulkSearch = "";
 let annualBulkSaving = false;
 
+// Tabs only change presentation; forms and drafts stay mounted.
+function selectRulesTab(name) {
+  const tabs = [...document.querySelectorAll('#policies [data-rules-tab]')];
+  if (!tabs.some(tab => tab.dataset.rulesTab === name)) return;
+  tabs.forEach(tab => {
+    const active = tab.dataset.rulesTab === name;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll('#policies [data-rules-panel]').forEach(panel => {
+    panel.hidden = panel.dataset.rulesPanel !== name;
+  });
+}
+
+document.querySelectorAll('#policies [data-rules-tab]').forEach(tab => {
+  tab.addEventListener('click', () => selectRulesTab(tab.dataset.rulesTab));
+  tab.addEventListener('keydown', event => {
+    const tabs = [...document.querySelectorAll('#policies [data-rules-tab]')];
+    const index = tabs.indexOf(tab);
+    const next = ({ ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 })[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectRulesTab(tabs[next].dataset.rulesTab);
+    tabs[next].focus();
+  });
+});
+
+function revealAnnualPolicyForm() {
+  selectRulesTab('free');
+  const details = document.getElementById('annualManualEntry');
+  if (details) details.open = true;
+}
+
+function renderAnnualPolicyRecords() {
+  const search = String(document.getElementById('annualPolicySearch')?.value || '').trim().toLowerCase();
+  const rows = (state.annualPolicies || []).filter(row =>
+    (selectedAnnualBulkYear === null || Number(row.financial_year) === Number(selectedAnnualBulkYear)) &&
+    (!search || String(row.item_name || '').toLowerCase().includes(search)));
+  renderTableRows("annualPolicyRows", rows, (row) => `
+    <tr><td>${text(row.item_name)}</td><td>FY ${text(row.financial_year)}</td><td>${text(row.allowed_quantity)}</td><td>${text(row.status)}</td>
+      <td><div class="row-actions"><button data-edit-annual-policy="${row.id}">Edit</button><button class="danger" data-delete-annual-policy="${row.id}">Delete</button></div></td></tr>
+  `, "No annual policy records match this year and search.", 5);
+}
+document.getElementById('annualPolicySearch')?.addEventListener('input', renderAnnualPolicyRecords);
+
 function setPolicyEditMode(policyId = null) {
   editingPolicyId = policyId ? String(policyId) : null;
   document.getElementById("savePolicyBtn").textContent = editingPolicyId ? "Update Policy" : "Save Policy";
@@ -142,7 +188,8 @@ function renderAnnualBulkEditor() {
   const status = document.getElementById('annualBulkStatus');
   if (status) status.textContent = selectedAnnualBulkYear === null
     ? 'No financial year is available.'
-    : `${knownItems.length} recognized item(s) for FY ${selectedAnnualBulkYear}. Open Bulk Edit to search, stage and save quantity changes.`;
+    : `${knownItems.length} recognized items · FY ${selectedAnnualBulkYear}-${String((selectedAnnualBulkYear + 1) % 100).padStart(2, "0")}`;
+  renderAnnualPolicyRecords();
   if (document.getElementById('annualBulkModal')?.classList.contains('show')) renderAnnualBulkSelection();
 }
 
@@ -341,20 +388,26 @@ function renderPolicies() {
   const modeStatus = document.getElementById("reviewCalculationModeStatus");
   if (modeStatus) modeStatus.textContent = `Current mode: ${({ item_annual: "Annual limit across all units", unit_wise: "Separate limit for each unit", combined: "Combined (annual and unit limits)" })[modeSelect?.value || state.reviewQueueCalculationMode] || "Annual limit across all units"}`;
 
-  const annualPolicies = state.annualPolicies || [];
-  renderTableRows("annualPolicyRows", annualPolicies, (row) => `
-    <tr><td>${text(row.item_name)}</td><td>FY ${text(row.financial_year)}</td><td>${text(row.allowed_quantity)}</td><td>${text(row.status)}</td>
-      <td><div class="row-actions"><button data-edit-annual-policy="${row.id}">Edit</button><button class="danger" data-delete-annual-policy="${row.id}">Delete</button></div></td></tr>
-  `, "No annual item policies configured.", 5);
   renderAnnualBulkEditor();
 
-  renderTableRows("missingDeductionRateRows", state.missingDeductionRates || [], (row) => `
+  const missingRates = state.missingDeductionRates || [];
+  const missingRatesPanel = document.getElementById('missingRatesPanel');
+  if (missingRatesPanel) missingRatesPanel.hidden = !missingRates.length;
+  const missingRatesSummary = document.getElementById('missingRatesSummary');
+  if (missingRatesSummary) missingRatesSummary.textContent = `${missingRates.length} item/unit rate(s) missing or zero in pending reviews.`;
+  const modeNote = document.getElementById('unitAllowanceModeNote');
+  if (modeNote) modeNote.textContent = (state.reviewQueueCalculationMode || 'item_annual') === 'item_annual'
+    ? 'Unit free quantity is saved but not used in Annual limit mode.'
+    : 'Unit free quantity is used in the current calculation mode.';
+  renderTableRows("missingDeductionRateRows", missingRates, (row) => `
     <tr><td>${text(row.item_name)}</td><td>${text(row.unit)}</td><td>${Number(row.pending_qty)}</td><td>
       <button type="button" data-configure-rate-unit="${escapeHtml(row.unit)}" data-configure-rate-item="${escapeHtml(row.item_name)}">Configure Rate</button>
     </td></tr>
   `, "No missing deduction rates in pending reviews.", 4);
 
   const suggestions = state.missingPolicySuggestions || [];
+  const missingAnnualPanel = document.getElementById("missingAnnualPanel");
+  if (missingAnnualPanel) missingAnnualPanel.hidden = !suggestions.length;
   renderTableRows("missingPolicyRows", suggestions, (row) => `
     <tr>
       <td>All Units</td>
@@ -936,7 +989,7 @@ document.addEventListener("click", async (event) => {
   const editAnnualButton = event.target.closest("[data-edit-annual-policy]");
   if (editAnnualButton) {
     const policy = (state.annualPolicies || []).find((row) => String(row.id) === editAnnualButton.dataset.editAnnualPolicy);
-    if (policy) { const form = document.getElementById("annualPolicyForm"); delete form.dataset.missingAnnualSuggestion; form.elements.id.value = policy.id; form.elements.item_name.value = policy.item_name; form.elements.financial_year.value = policy.financial_year; form.elements.allowed_quantity.value = policy.allowed_quantity; form.elements.item_name.focus(); }
+    if (policy) { revealAnnualPolicyForm(); const form = document.getElementById("annualPolicyForm"); delete form.dataset.missingAnnualSuggestion; form.elements.id.value = policy.id; form.elements.item_name.value = policy.item_name; form.elements.financial_year.value = policy.financial_year; form.elements.allowed_quantity.value = policy.allowed_quantity; form.elements.item_name.focus(); }
     return;
   }
   const deleteAnnualButton = event.target.closest("[data-delete-annual-policy]");
@@ -960,6 +1013,8 @@ document.addEventListener("click", async (event) => {
       form.elements.item_cost.value = policy.item_cost || 0;
       selectedPolicyUnit = policy.unit || selectedPolicyUnit;
       setView("policies");
+      selectRulesTab("rates");
+      form.elements.item_name.focus();
       toast("Policy loaded for editing.");
     }
     return;
@@ -1001,6 +1056,7 @@ document.addEventListener("click", async (event) => {
     form.elements.yearly_entitlement.value = existing ? existing.yearly_entitlement : '';
     form.elements.item_cost.value = '';
     selectedPolicyUnit = unit;
+    selectRulesTab("rates");
     form.scrollIntoView({ block: 'center' });
     (existing ? form.elements.item_cost : form.elements.yearly_entitlement).focus();
     return;
@@ -1017,6 +1073,7 @@ document.addEventListener("click", async (event) => {
     form.elements.item_cost.value = 0;
     selectedPolicyUnit = missingPolicyButton.dataset.unit || selectedPolicyUnit;
     setView("policies");
+    selectRulesTab("rates");
     form.elements.yearly_entitlement.focus();
     toast("Missing policy loaded. Enter allowed qty and cost, then save.");
     return;
@@ -1026,6 +1083,8 @@ document.addEventListener("click", async (event) => {
   if (missingAnnualPolicyButton) {
     const form = document.getElementById("annualPolicyForm");
     if (form) {
+      setView("policies");
+      revealAnnualPolicyForm();
       form.reset();
       form.elements.id.value = "";
       form.elements.item_name.value = missingAnnualPolicyButton.dataset.item || "";
@@ -1067,38 +1126,32 @@ function initManagementToolsUI() {
   if (!policiesView) return;
 
   const toolsHtml = `
-      <div class="panel" id="managementToolsPanel" style="margin-top: 24px;">
-          <div class="panel-heading">
-              <h3>Set Rates and Quantities for Multiple Units</h3>
-              <p>Select an item and the units that share the same rate or free quantity.</p>
-          </div>
-          
-          <div style="padding: 0 18px 18px; display: grid; gap: 18px;">
-              <!-- Tool 1: Bulk Item Update -->
-              <div class="tool-section" style="border: 1px solid var(--line); border-radius: 8px; background: #131922; overflow: hidden;">
-                  <div style="padding: 14px 18px; border-bottom: 1px solid var(--line); background: #1e2733;">
-                      <h4 style="margin: 0; font-size: 15px;">Bulk Item Update</h4>
-                  </div>
-                  <div style="padding: 18px;">
+      <div class="modal-backdrop" id="managementToolsPanel" aria-hidden="true">
+        <section class="modal rules-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="bulkUpdateTitle">
+          <header class="modal-header">
+            <div><h3 id="bulkUpdateTitle">Bulk Update by Unit</h3><p>Apply one item's rate or allowance to selected units.</p></div>
+            <button type="button" class="secondary" id="closeBulkUpdateBtn" aria-label="Close bulk update">✕</button>
+          </header>
+          <div class="rules-bulk-body">
                       <form id="bulkUpdateForm" style="display: grid; gap: 16px;">
-                          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+                          <div class="rules-bulk-fields">
                               <label style="display: grid; gap: 6px; color: var(--muted); font-weight: 600;">
-                                  Inventory Item
+                                  Item
                                   <select id="bulkUpdateItemSelect" required style="width: 100%;">
                                       <option value="">Select Item...</option>
                                   </select>
                               </label>
                               <label style="display: grid; gap: 6px; color: var(--muted); font-weight: 600;">
-                                  New Deduction Rate
+                                  Deduction Rate (₹)
                                   <input type="number" id="bulkUpdatePrice" min="0" step="0.01" />
                               </label>
                               <label style="display: grid; gap: 6px; color: var(--muted); font-weight: 600;">
-                                  Allowed Quantity
+                                  Unit Free Quantity
                                   <input type="number" id="bulkUpdateQty" min="0" step="1" />
                               </label>
                           </div>
                           
-                          <div style="display: flex; gap: 16px; align-items: center; padding: 12px; background: #111821; border-radius: 6px; border: 1px solid var(--line);">
+                          <div class="rules-bulk-options">
                               <strong style="color: var(--muted);">Update Options:</strong>
                               <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--ink);">
                                   <input type="checkbox" id="chkUpdatePrice" value="1" /> Update Deduction Rate
@@ -1109,15 +1162,15 @@ function initManagementToolsUI() {
                           </div>
 
                           <label style="display: flex; align-items: center; gap: 8px;">
-                              <input type="checkbox" id="bulkCreateMissing" /> Create missing unit-item policies (add rates for new units)
+                              <input type="checkbox" id="bulkCreateMissing" /> Create missing unit-item policies
                           </label>
-                          <p class="muted" style="margin: 0;">To add rates for units with no policy, tick Create missing unit-item policies and enter both the deduction rate and free quantity. To change only existing rates, leave Update Allowed Quantity unticked. Annual free quantities and actual item prices are not changed.</p>
+                          <p class="muted" style="margin: 0;">Creating missing policies requires a positive rate and whole unit free quantity. Existing policies change only the selected fields. Annual quantities and Actual Prices remain unchanged.</p>
                           <div style="border: 1px solid var(--line); border-radius: 6px; padding: 12px; background: #111821;">
                               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                  <strong style="color: var(--muted);">Unit Selection</strong>
+                                  <strong style="color: var(--muted);">Units <span id="bulkSelectedUnitCount" role="status"></span></strong>
                                   <div style="display: flex; gap: 8px;">
-                                      <button type="button" class="secondary" id="bulkUpdateSelectAllBtn" style="padding: 4px 8px; font-size: 12px;">Select All</button>
-                                      <button type="button" class="secondary" id="bulkUpdateClearBtn" style="padding: 4px 8px; font-size: 12px;">Clear Selection</button>
+                                      <button type="button" class="secondary" id="bulkUpdateSelectAllBtn" style="padding: 4px 8px; font-size: 12px;">Select All Matching</button>
+                                      <button type="button" class="secondary" id="bulkUpdateClearBtn" style="padding: 4px 8px; font-size: 12px;">Clear Matching</button>
                                   </div>
                               </div>
                               <input type="text" id="bulkUpdateUnitSearch" placeholder="Search Units..." style="width: 100%; margin-bottom: 10px;" autocomplete="off" />
@@ -1125,18 +1178,20 @@ function initManagementToolsUI() {
                                   <!-- Units injected here -->
                               </div>
                           </div>
-                          <button type="submit" class="primary" style="justify-self: start;">Apply Update</button>
                       </form>
-                  </div>
-              </div>
           </div>
+          <footer class="modal-footer">
+            <button type="button" class="secondary" id="cancelBulkUpdateBtn">Close</button>
+            <button type="submit" form="bulkUpdateForm" class="primary">Apply Update</button>
+          </footer>
+        </section>
       </div>
 
       <!-- Bulk Update Modals -->
       <div class="modal-backdrop" id="bulkUpdateConfirmModal">
-          <div class="modal" style="width: 440px; margin: auto;">
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bulkConfirmTitle" style="width: 440px; margin: auto;">
               <div class="modal-header">
-                  <h3>Are you sure?</h3>
+                  <h3 id="bulkConfirmTitle">Confirm Bulk Update</h3>
               </div>
               <div class="modal-body" style="padding: 18px; line-height: 1.6;">
                   <div style="display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 16px;">
@@ -1154,9 +1209,9 @@ function initManagementToolsUI() {
       </div>
 
       <div class="modal-backdrop" id="bulkUpdateResultModal">
-          <div class="modal" style="width: 500px; margin: auto;">
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="bulkResultTitle" style="width: 500px; margin: auto;">
               <div class="modal-header">
-                  <h3>Bulk Policy Results</h3>
+                  <h3 id="bulkResultTitle">Bulk Policy Results</h3>
               </div>
               <div class="modal-body" style="padding: 18px; line-height: 1.6;">
                   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 14px;">
@@ -1178,6 +1233,42 @@ function initManagementToolsUI() {
   `;
   policiesView.insertAdjacentHTML('beforeend', toolsHtml);
 
+  const bulkModal = document.getElementById('managementToolsPanel');
+  const closeBulkUpdate = () => {
+    if (bulkPolicySaving || document.getElementById('bulkUpdateConfirmModal').classList.contains('show')) return;
+    bulkModal.classList.remove('show');
+    bulkModal.setAttribute('aria-hidden', 'true');
+    document.getElementById('openBulkUpdateBtn')?.focus();
+  };
+  document.getElementById('openBulkUpdateBtn')?.addEventListener('click', () => {
+    renderManagementToolsSection();
+    bulkModal.classList.add('show');
+    bulkModal.setAttribute('aria-hidden', 'false');
+    document.getElementById('bulkUpdateItemSelect')?.focus();
+  });
+  document.getElementById('closeBulkUpdateBtn')?.addEventListener('click', closeBulkUpdate);
+  document.getElementById('cancelBulkUpdateBtn')?.addEventListener('click', closeBulkUpdate);
+  // Keep keyboard focus inside the top visible bulk dialog, including confirmation.
+  document.addEventListener('keydown', event => {
+    const activeModal = ['bulkUpdateResultModal', 'bulkUpdateConfirmModal', 'managementToolsPanel']
+      .map(id => document.getElementById(id)).find(modal => modal?.classList.contains('show'));
+    if (!activeModal || !document.getElementById('policies')?.classList.contains('active')) return;
+    if (event.key === 'Escape' && activeModal === bulkModal) {
+      event.preventDefault();
+      closeBulkUpdate();
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...activeModal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])')]
+      .filter(element => element.getClientRects().length);
+    if (!focusable.length) return;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (!activeModal.contains(document.activeElement) || (event.shiftKey && document.activeElement === first) ||
+        (!event.shiftKey && document.activeElement === last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+
   function syncBulkRequirements() {
     const create = document.getElementById("bulkCreateMissing").checked;
     document.getElementById("bulkUpdatePrice").required = create || document.getElementById("chkUpdatePrice").checked;
@@ -1196,6 +1287,7 @@ function initManagementToolsUI() {
     if (e.target.classList.contains("bulk-unit-cb")) {
       if (e.target.checked) window.ManagementToolsContext.selectedUnits.add(e.target.value);
       else window.ManagementToolsContext.selectedUnits.delete(e.target.value);
+      updateBulkSelectedUnitCount();
     }
   });
 
@@ -1207,6 +1299,7 @@ function initManagementToolsUI() {
         window.ManagementToolsContext.selectedUnits.add(cb.value);
       }
     });
+    updateBulkSelectedUnitCount();
   });
 
   document.getElementById("bulkUpdateClearBtn")?.addEventListener("click", () => {
@@ -1217,6 +1310,7 @@ function initManagementToolsUI() {
           window.ManagementToolsContext.selectedUnits.delete(cb.value);
        }
     });
+    updateBulkSelectedUnitCount();
   });
 
   let confirmedBulkPayload = null;
@@ -1256,11 +1350,13 @@ function initManagementToolsUI() {
       : "Only existing policies will be updated. Missing policies will be skipped. To create them, cancel and tick Create missing unit-item policies. Annual limits, Actual Prices and unselected settings remain unchanged.";
 
     document.getElementById("bulkUpdateConfirmModal").classList.add("show");
+    document.getElementById("bulkConfirmCancelBtn")?.focus();
   });
 
   document.getElementById("bulkConfirmCancelBtn")?.addEventListener("click", () => {
     confirmedBulkPayload = null;
     document.getElementById("bulkUpdateConfirmModal").classList.remove("show");
+    document.querySelector('[form="bulkUpdateForm"]')?.focus();
   });
 
   document.getElementById("bulkConfirmUpdateBtn")?.addEventListener("click", async () => {
@@ -1288,7 +1384,10 @@ function initManagementToolsUI() {
       const skippedHtml = result.skippedDetails.map(d => `<div style="margin-bottom: 4px;"><strong>${escapeHtml(d.unit)}</strong>: ${escapeHtml(d.reason)}${d.reason === "Item not configured in policy." ? " Select Create missing unit-item policies in Bulk Item Update, or configure this unit individually." : ""}</div>`).join('') || `<div>None</div>`;
       document.getElementById("bulkResultSkippedList").innerHTML = skippedHtml;
 
+      bulkModal.classList.remove("show");
+      bulkModal.setAttribute("aria-hidden", "true");
       document.getElementById("bulkUpdateResultModal").classList.add("show");
+      document.getElementById("bulkResultCloseBtn")?.focus();
 
       document.getElementById("bulkUpdateForm").reset();
       syncBulkRequirements();
@@ -1307,6 +1406,7 @@ function initManagementToolsUI() {
 
   document.getElementById("bulkResultCloseBtn")?.addEventListener("click", () => {
     document.getElementById("bulkUpdateResultModal").classList.remove("show");
+    document.getElementById("openBulkUpdateBtn")?.focus();
   });
 
   window.ManagementToolsContext.initialized = true;
@@ -1348,11 +1448,17 @@ function renderManagementToolsSection() {
   renderBulkUpdateUnits();
 }
 
+function updateBulkSelectedUnitCount() {
+  const count = document.getElementById("bulkSelectedUnitCount");
+  if (count) count.textContent = `(${window.ManagementToolsContext.selectedUnits.size} selected)`;
+}
+
 function renderBulkUpdateUnits() {
   const container = document.getElementById("bulkUpdateUnitList");
   const search = (document.getElementById("bulkUpdateUnitSearch")?.value || "").toLowerCase();
 
   if (!container) return;
+  updateBulkSelectedUnitCount();
 
   container.innerHTML = window.ManagementToolsContext.allUnits.filter(u => u.toLowerCase().includes(search)).map(unit => `
     <label style="display: flex; align-items: center; gap: 8px; padding: 4px; cursor: pointer; border-radius: 4px;" class="unit-checkbox-label">
